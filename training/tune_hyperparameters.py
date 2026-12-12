@@ -10,6 +10,7 @@ import time
 import optuna
 import torch
 import yaml
+from optuna.trial import TrialState
 
 from training.run_experiments import CONFIG, RESULTS, TUNED, load_data, train_and_predict, with_parameters
 from training.selective_metrics import metrics, calibrated
@@ -57,6 +58,17 @@ def cached_data(name, lookback, neighbors, fold):
     return load_data(name, dict(lookback=lookback, model=dict(neighbors=neighbors)), fold)
 
 
+def open_study(name, folder):
+    """Studi baru atau lanjutan, dan jumlah percobaan selesai; percobaan yang terpotong ditandai gagal dan diulang."""
+    storage = f"sqlite:///{(folder / name).as_posix()}.db"
+    study = optuna.create_study(study_name=name, storage=storage, load_if_exists=True, direction="maximize")
+    # Seed berbeda saat melanjutkan agar sampler tidak mengulang titik acak yang sama.
+    study.sampler = optuna.samplers.TPESampler(seed=len(study.trials))
+    for t in study.get_trials(states=(TrialState.RUNNING,)):
+        study.tell(t.number, state=TrialState.FAIL)
+    return study, len(study.get_trials(states=(TrialState.COMPLETE,)))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--models", nargs="+", default=["all"], choices=["all", *MODELS])
@@ -67,9 +79,8 @@ def main():
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     for name in MODELS if "all" in a.models else a.models:
         started = time.time()
-        study = optuna.create_study(study_name=name, storage=f"sqlite:///{(folder / name).as_posix()}.db", load_if_exists=True,
-                                    direction="maximize", sampler=optuna.samplers.TPESampler(seed=0))
-        study.optimize(lambda t: objective(t, name), n_trials=a.trials - len(study.trials), catch=(RuntimeError,))
+        study, done = open_study(name, folder)
+        study.optimize(lambda t: objective(t, name), n_trials=max(a.trials - done, 0), catch=(RuntimeError,))
         study.trials_dataframe(attrs=("number", "value", "state", "duration", "params", "user_attrs")).to_csv(folder / f"{name}_trials.csv", index=False, float_format="%.6g", lineterminator="\n")
         tuned = yaml.safe_load(TUNED.read_text(encoding="utf8")) if TUNED.exists() else {}
         tuned[name] = study.best_params
