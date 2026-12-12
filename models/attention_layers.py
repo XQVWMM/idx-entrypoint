@@ -20,20 +20,34 @@ class GatedResidual(nn.Module):
         return self.norm(self.skip(x) + self.body(x))
 
 
+class FeatureLinear(nn.Module):
+    """nn.Linear terpisah untuk tiap fitur, dihitung sekaligus: [..., fitur, a] -> [..., fitur, b]."""
+
+    def __init__(self, features, a, b):
+        super().__init__()
+        layers = [nn.Linear(a, b) for _ in range(features)]
+        self.weight = nn.Parameter(torch.stack([m.weight.detach() for m in layers]))
+        self.bias = nn.Parameter(torch.stack([m.bias.detach() for m in layers]))
+
+    def forward(self, x):
+        return torch.einsum("...fa,fba->...fb", x, self.weight) + self.bias
+
+
 class VariableSelection(nn.Module):
     """Proyeksi per fitur, GRN per fitur, lalu bobot softmax antar-fitur."""
 
     def __init__(self, features, d, dropout):
         super().__init__()
-        self.scale = nn.Parameter(torch.randn(features, d) / math.sqrt(d))
-        self.shift = nn.Parameter(torch.zeros(features, d))
-        self.each = nn.ModuleList(GatedResidual(d, dropout) for _ in range(features))
+        self.project = FeatureLinear(features, 1, d)
+        self.each = nn.Sequential(FeatureLinear(features, d, d), nn.ELU(), FeatureLinear(features, d, d), nn.Dropout(dropout), FeatureLinear(features, d, 2 * d), nn.GLU())
+        self.gain, self.offset = nn.Parameter(torch.ones(features, d)), nn.Parameter(torch.zeros(features, d))
         self.weights = nn.Sequential(nn.Linear(features * d, d), GatedResidual(d, dropout, features), nn.Softmax(-1))
 
     def forward(self, x):
-        z = x[..., None] * self.scale + self.shift
+        z = self.project(x[..., None])
         w = self.weights(z.flatten(-2))
-        return (torch.stack([grn(z[..., i, :]) for i, grn in enumerate(self.each)], -2) * w[..., None]).sum(-2)
+        z = F.layer_norm(z + self.each(z), z.shape[-1:]) * self.gain + self.offset
+        return (z * w[..., None]).sum(-2)
 
 
 class GraphAttention(nn.Module):
@@ -53,8 +67,9 @@ class GraphAttention(nn.Module):
         own = torch.arange(N, device=h.device).view(1, 1, N, 1).expand(B, L, N, 1)
         index = torch.cat([own, neighbors], -1)
         split = lambda z: z.unflatten(-1, (self.heads, -1))
-        at = index.clamp(min=0).flatten(2)[..., None].expand(-1, -1, -1, d)
-        peers = lambda z: split(z.gather(2, at).view(B, L, N, -1, d))
+        # matmul one-hot: hasil sama dengan gather, tetapi backward deterministiknya jauh lebih cepat di GPU
+        pick = F.one_hot(index.clamp(min=0).flatten(2), N).to(h.dtype)
+        peers = lambda z: split((pick.to(z.dtype) @ z).view(B, L, N, -1, d))
         e = (F.leaky_relu(split(self.target(h))[:, :, :, None] + peers(self.source(h)), 0.2) * self.score).sum(-1)
         a = self.dropout(e.masked_fill(index[..., None] < 0, -torch.inf).softmax(3))
         return F.elu((a[..., None] * peers(self.value(h))).sum(3)).flatten(-2)

@@ -24,12 +24,18 @@ def to_grid(data, split, n_days):
     return put(target, torch.int64), put(weight, torch.float32)
 
 
+def forward(model, inputs):
+    """Logit float32; di GPU bagian dalam model memakai bf16 agar memori cukup."""
+    with torch.autocast("cuda", torch.bfloat16, enabled=inputs[0].is_cuda):
+        return model(*inputs).float()
+
+
 @torch.no_grad()
-def predict(model, data, split, batch_days=32):
+def predict(model, data, split, batch_days=8):
     """Logit untuk sampel `split`, urut seperti data.samples(split)."""
     model.eval()
     days = data.days(split)
-    grid = torch.cat([model(*data.inputs(d)) for d in np.array_split(days, -(-len(days) // batch_days))]).cpu().numpy()
+    grid = torch.cat([forward(model, data.inputs(d)) for d in np.array_split(days, -(-len(days) // batch_days))]).cpu().numpy()
     r, c, _ = data.samples(split)
     return grid[r - days[0], c].astype(float)
 
@@ -50,7 +56,7 @@ def fit(model, data, config, seed):
         for d in np.array_split(days, -(-len(days) // o["batch_days"])):
             y, w = target[d], weight[d]
             use = y >= 0
-            loss = focal_loss(model(*data.inputs(d))[use], y[use], class_weight, gamma, w[use])
+            loss = focal_loss(forward(model, data.inputs(d))[use], y[use], class_weight, gamma, w[use])
             optimizer.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), o["grad_clip"], error_if_nonfinite=True)

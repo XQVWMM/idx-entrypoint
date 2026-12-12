@@ -1,4 +1,4 @@
-"""Entry point: python -m preprocess.run_preprocessing --stage {data,label,features,graph,all}."""
+"""Entry point: python -m preprocess.run_preprocessing --stage {data,label,features,graph,inner,all}."""
 import argparse
 import json
 
@@ -15,6 +15,7 @@ from preprocess.triple_barrier_label import triple_barrier, uniqueness, wide
 from preprocess.walk_forward_split import folds, scaler
 
 LB = SPEC["label"]
+STAGES = ["data", "label", "features", "graph", "inner"]
 
 
 def arrays():
@@ -107,9 +108,25 @@ def stage_graph():
     print("graph", neighbors.shape, "- saham-hari dengan tetangga lengkap:", round(float((found == g["max_neighbors"]).mean()), 4), "- tanpa tetangga:", int((found == 0).sum()))
 
 
+def stage_inner():
+    """Fold dalam untuk tuning (Bab 3.6): validasinya 126 hari terakhir train span fold 1, dengan denoiser dan scaler sendiri."""
+    a, s = arrays(), SPEC["split"]
+    first = folds(a["dates"], s, LB["horizon"])[0]
+    begin, end = first["train_span"]
+    val, cut = end - s["val"], LB["horizon"] + s["embargo"]
+    smooth, _ = denoise(a["price"], a["valid"], a["use"], (begin, val), end, SPEC["denoiser"])
+    y, t1 = label(a, smooth)
+    y[end:] = np.nan
+    np.savez_compressed(OUT / "labels_denoised_inner1.npz", y=y, t1=t1, uniqueness=uniqueness(y, t1))
+    names = np.array(a["feat"].columns)
+    mu, sd = scaler(a["feat"].to_numpy("float32").reshape(*a["use"].shape, -1), a["use"], (begin, val), names)
+    np.savez_compressed(OUT / "split_inner1.npz", mu=mu, sd=sd, train=(begin, val - cut), val=(val, end - cut), test=(end, end))
+    print("fold dalam: train", a["dates"][begin].date(), "-", a["dates"][val - cut - 1].date(), "| val", a["dates"][val].date(), "-", a["dates"][end - cut - 1].date())
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage", required=True, choices=["data", "label", "features", "graph", "all"])
+    ap.add_argument("--stage", required=True, choices=[*STAGES, "all"])
     stage = ap.parse_args().stage
-    for name in ["data", "label", "features", "graph"] if stage == "all" else [stage]:
+    for name in STAGES if stage == "all" else [stage]:
         globals()["stage_" + name]()

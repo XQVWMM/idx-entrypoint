@@ -8,13 +8,15 @@ import yaml
 
 from models.attention_layers import GraphAttention
 from models.baseline_models import BASELINES
+from models.stgat_model import STGAT
 from preprocess.config import OUT, ROOT
 from training.focal_loss import focal_loss
 from training.fold_dataset import FoldDataset
 from training.selective_metrics import calibrated, choose_tau, decide, fit_temperature, metrics
 
 CONFIG = yaml.safe_load((ROOT / "configs/training.yaml").read_text(encoding="utf8"))
-GRAPH_MODELS = {"gat_lstm", "master"}
+MODELS = {**BASELINES, **STGAT}
+GRAPH_MODELS = {"gat_lstm", "master", *STGAT} - {"stgat_no_graph"}
 
 
 def example(B=2, L=6, N=7, F=30, k=3):
@@ -29,12 +31,12 @@ def example(B=2, L=6, N=7, F=30, k=3):
 
 def build(name):
     torch.manual_seed(0)
-    return BASELINES[name](30, CONFIG["model"]).eval()
+    return MODELS[name](30, CONFIG["model"]).eval()
 
 
 @pytest.fixture(scope="module")
 def data():
-    return FoldDataset(1, CONFIG["lookback"], CONFIG["model"]["neighbors"], "cpu")
+    return FoldDataset("fold1", CONFIG["lookback"], CONFIG["model"]["neighbors"], "cpu")
 
 
 def test_graph_attention_matches_formula():
@@ -53,7 +55,7 @@ def test_graph_attention_matches_formula():
             assert torch.allclose(got[i, part], want, atol=1e-6)
 
 
-@pytest.mark.parametrize("name", BASELINES)
+@pytest.mark.parametrize("name", MODELS)
 def test_model_output_and_gradient(name):
     model = build(name)
     out = model(*example())
@@ -62,7 +64,7 @@ def test_model_output_and_gradient(name):
     assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in model.parameters())
 
 
-@pytest.mark.parametrize("name", BASELINES)
+@pytest.mark.parametrize("name", MODELS)
 def test_inactive_stock_and_other_days_do_not_leak(name):
     """Saham tidak aktif dan hari lain dalam batch tidak boleh mengubah prediksi; saham lain hanya boleh lewat model graph."""
     model, (x, neighbors, active) = build(name), example()
@@ -94,12 +96,41 @@ def test_dataset_holds_nothing_from_the_test_period(data):
 
 
 def test_validation_is_scored_on_raw_labels(data):
-    raw = np.load(OUT / "labels_raw.npz")["y"]
+    raw = np.load(OUT / "labels_raw.npz")["y"][:, np.isin(np.load(OUT / "features.npz")["tickers"], data.tickers)]
     r, c, y = data.samples("val")
     assert (raw[r, c] + 1 == y).all()
     r, c, y = data.samples("train")
     ok = np.isfinite(raw[r, c])
     assert (raw[r, c][ok] + 1 != y[ok]).mean() > 0.05
+
+
+def test_dataset_neighbors_point_to_the_stored_stocks(data):
+    g, f = np.load(OUT / "graph.npz"), np.load(OUT / "features.npz")
+    t, tickers = data.span["train"][0] + 50, list(data.tickers)
+    for i in np.nonzero(data.active[t].numpy())[0]:
+        want = [f["tickers"][j] for j in g["neighbors"][t, list(f["tickers"]).index(tickers[i]), :data.neighbors.shape[2]] if j >= 0]
+        assert [tickers[j] for j in data.neighbors[t, i].tolist() if j >= 0] == want
+
+
+def test_static_graph_uses_training_correlation_and_active_stocks():
+    d = FoldDataset("fold1", 5, 5, "cpu", static_graph=True)
+    f, g = np.load(OUT / "features.npz"), np.load(OUT / "graph.npz")["static_correlation"][0]
+    at, t = [list(f["tickers"]).index(k) for k in d.tickers], d.span["val"][0]
+    fixed, live = g[np.ix_(at, at)], d.active[t].numpy()
+    i = np.nonzero(live)[0][3]
+    score = np.where(live, fixed[i], -np.inf)
+    score[i] = -np.inf
+    assert set(d.neighbors[t, i].tolist()) == set(np.argsort(-np.nan_to_num(score, nan=-np.inf))[:5])
+
+
+def test_inner_fold_stays_inside_the_first_training_span():
+    inner, first = np.load(OUT / "split_inner1.npz"), np.load(OUT / "split_fold1.npz")
+    y, t1 = (np.load(OUT / "labels_denoised_inner1.npz")[k] for k in ("y", "t1"))
+    (a, b), (c, e) = inner["train"], inner["val"]
+    assert a == first["train"][0] and b < c < e < first["val"][0]
+    ok = np.isfinite(y)
+    assert t1[a:b][ok[a:b]].max() < c and t1[c:e][ok[c:e]].max() < first["val"][0] and not ok[first["val"][0]:].any()
+    assert not np.allclose(inner["mu"], first["mu"])
 
 
 def test_focal_loss():

@@ -26,3 +26,5 @@ lightgbm:
   colsample_bytree: 0.8
   n_estimators: 1000
   early_stopping: 50
+tuning:
+  trials: 50

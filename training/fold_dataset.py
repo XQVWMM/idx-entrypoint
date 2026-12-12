@@ -3,25 +3,35 @@ import numpy as np
 import torch
 
 from preprocess.config import OUT
+from preprocess.correlation_graph import top_neighbors
 from preprocess.walk_forward_split import standardize
 
 
 class FoldDataset:
-    def __init__(self, fold, lookback, neighbors, device, train_labels="denoised"):
-        f, g, s = np.load(OUT / "features.npz"), np.load(OUT / "graph.npz"), np.load(OUT / f"split_fold{fold}.npz")
+    """`fold` adalah nama fold: "fold1".."fold6", atau "inner1" untuk tuning."""
+
+    def __init__(self, fold, lookback, neighbors, device, train_labels="denoised", static_graph=False):
+        f, g, s = np.load(OUT / "features.npz"), np.load(OUT / "graph.npz"), np.load(OUT / f"split_{fold}.npz")
         raw = np.load(OUT / "labels_raw.npz")
-        train = raw if train_labels == "raw" else np.load(OUT / f"labels_denoised_fold{fold}.npz")
+        train = raw if train_labels == "raw" else np.load(OUT / f"labels_denoised_{fold}.npz")
         test_start = int(s["test"][0])
-        self.dates, self.tickers, self.lookback = f["dates"][:test_start], f["tickers"], lookback
-        self.X = standardize(f["X"][:test_start], s["mu"], s["sd"])
         self.span = {k: tuple(map(int, s[k])) for k in ("train", "val")}
-        self.y_train, self.y_raw = train["y"][:test_start], raw["y"][:test_start]
-        self.uniqueness = np.nan_to_num(train["uniqueness"][:test_start])
+        used = np.nonzero(f["eligible"][self.span["train"][0] + 1 - lookback:self.span["val"][1]].any(0))[0]
+        cut = lambda a: a[:test_start][:, used]
+        active = cut(f["eligible"])
+        if static_graph:
+            fixed = g["static_correlation"][int(fold.removeprefix("fold")) - 1][np.ix_(used, used)]
+            peers = np.stack([top_neighbors(fixed, a, neighbors)[0] for a in active]).astype("int64")
+        else:
+            position = np.full(len(f["tickers"]) + 1, -1)
+            position[used] = np.arange(len(used))
+            peers = position[cut(g["neighbors"])[:, :, :neighbors].astype("int64")]
+        self.dates, self.tickers, self.lookback, self.device = f["dates"][:test_start], f["tickers"][used], lookback, device
+        self.X = standardize(cut(f["X"]), s["mu"], s["sd"])
+        self.y_train, self.y_raw = cut(train["y"]), cut(raw["y"])
+        self.uniqueness = np.nan_to_num(cut(train["uniqueness"]))
         put = lambda a: torch.as_tensor(a, device=device)
-        self.x = put(self.X.astype("float32"))
-        self.active = put(f["eligible"][:test_start])
-        self.neighbors = put(g["neighbors"][:test_start, :, :neighbors].astype("int64"))
-        self.device = device
+        self.x, self.active, self.neighbors = put(self.X.astype("float32")), put(active), put(peers)
 
     def days(self, split):
         return np.arange(*self.span[split])
