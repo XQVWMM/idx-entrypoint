@@ -5,7 +5,7 @@ import zipfile
 import pandas as pd
 
 from src.config import RAW, ROOT
-from src.data.download import IDX_ZIP, tickers
+from src.data.download_raw_data import IDX_ZIP, tickers
 
 CSV = ROOT / "data/csv"
 

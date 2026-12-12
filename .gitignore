@@ -2,6 +2,7 @@
 __pycache__/
 .pytest_cache/
 *.md
+spec/
 
 # hasil olahan; dibuat ulang dari data/raw oleh src/pipeline.py
 data/**/*.parquet

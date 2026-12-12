@@ -1,0 +1,29 @@
+data:
+  start: "2021-01-04"
+  end: "2026-12-11"
+  l_min: 120
+  min_median_value: 1000000000
+features:
+  count: 30
+  clip_sd: 5
+label:
+  horizon: 10
+  k_up: 2.0
+  k_dn: 2.0
+  vol_lambda: 0.94
+denoiser:
+  window_q: 20
+  hidden: 64
+  latent: 8
+  mask_prob: 0.2
+  noise_eta: 0.2
+  epochs: 30
+  batch: 1024
+  lr: 0.001
+  seed: 0
+split:
+  train: 504
+  val: 126
+  test: 126
+  embargo: 10
+  folds: 6
