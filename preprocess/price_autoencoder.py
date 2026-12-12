@@ -29,7 +29,11 @@ def windows(price, valid, q):
 
 
 def denoise(price, valid, use, span, upto, c):
-    """Latih DAE hanya pada window yang seluruhnya di dalam train span; kembalikan harga terdenoise s.d. hari `upto`."""
+    """Latih DAE hanya pada window yang seluruhnya di dalam train span; kembalikan harga terdenoise s.d. hari `upto`.
+
+    c["delay"] = k (bawaan 0): harga hari t diambil dari window yang berakhir k hari bursa setelah t, sehingga tidak tertinggal
+    tetapi memakai data s.d. t+k. Hanya sah untuk label latih, dengan `upto` paling jauh awal validasi.
+    """
     W, mean, at, t0 = windows(price[:upto], valid[:upto], c["window_q"])
     train = (t0 >= span[0]) & (at[:, 0] < span[1]) & use[at[:, 0], at[:, 1]]
     scale = float(W[train].std())  # satu konstanta agar skala input wajar; tidak mengubah pers. (2)
@@ -48,7 +52,10 @@ def denoise(price, valid, use, span, upto, c):
             loss.backward()
             opt.step()
     with torch.no_grad():
-        last = net(torch.from_numpy(W / scale))[:, -1].numpy() * scale
+        k = c.get("delay", 0)
+        last = net(torch.from_numpy(W / scale))[:, -1 - k].numpy() * scale
     out = np.full(price.shape, np.nan)
-    out[at[:, 0], at[:, 1]] = np.exp(last + mean)
+    end = np.arange(k, len(at))
+    end = end[at[end, 1] == at[end - k, 1]]
+    out[at[end - k, 0], at[end, 1]] = np.exp(last + mean)[end]
     return out, net

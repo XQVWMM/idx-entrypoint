@@ -60,6 +60,12 @@ def test_denoiser_and_scaler_ignore_data_after_train_span(panel):
     broken[t + 1:] *= 1.7
     c, _ = denoise(broken, valid, use, f["train_span"], f["test"][0], cfg)
     np.testing.assert_array_equal(a[:t + 1], c[:t + 1])
+    # varian delay melihat paling jauh k hari perdagangan saham itu ke depan, dan kosong bila hari itu melewati `upto`
+    traded = valid[t - 20:t + 1].all(0)
+    delayed = [denoise(x, valid, use, f["train_span"], f["test"][0], {**cfg, "delay": 5})[0] for x in (price, broken)]
+    np.testing.assert_array_equal(delayed[0][:t - 4, traded], delayed[1][:t - 4, traded])
+    assert (delayed[0][t - 4:t + 1] != delayed[1][t - 4:t + 1])[np.isfinite(delayed[0][t - 4:t + 1])].any()
+    assert np.isnan(denoise(price, valid, use, f["train_span"], end, {**cfg, "delay": 5})[0][end - 5:]).all()
     Xb = X.copy()
     Xb[end:] = 1e6
     for u, v in zip(scaler(X, use, f["train_span"], d["features"]), scaler(Xb, use, f["train_span"], d["features"])):

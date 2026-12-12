@@ -36,7 +36,7 @@ def summary(p, y, tau):
 
 def main():
     rows = []
-    registry = pd.read_csv(RESULTS / "RESULTS_REGISTRY.csv").drop_duplicates(["model", "seed"], keep="last")
+    registry = pd.read_csv(RESULTS / "RESULTS_REGISTRY.csv").query("fold == 'fold1' and train_labels == 'denoised' and not tuned").drop_duplicates(["model", "seed"], keep="last")
     for r in registry.itertuples():
         q = pd.read_parquet(RESULTS / "runs" / r.run_id / "preds_val.parquet")
         p, y = q[["p_lower", "p_vertical", "p_upper"]].to_numpy(), q.y_raw.to_numpy() + 1

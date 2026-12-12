@@ -8,12 +8,12 @@ from preprocess.walk_forward_split import standardize
 
 
 class FoldDataset:
-    """`fold` adalah nama fold: "fold1".."fold6", atau "inner1" untuk tuning."""
+    """`fold`: "fold1".."fold6", atau "inner1" untuk tuning. `train_labels`: "raw", "denoised", atau varian dari preprocess/denoiser_variants.py."""
 
     def __init__(self, fold, lookback, neighbors, device, train_labels="denoised", static_graph=False):
         f, g, s = np.load(OUT / "features.npz"), np.load(OUT / "graph.npz"), np.load(OUT / f"split_{fold}.npz")
         raw = np.load(OUT / "labels_raw.npz")
-        train = raw if train_labels == "raw" else np.load(OUT / f"labels_denoised_{fold}.npz")
+        train = raw if train_labels == "raw" else np.load(OUT / f"labels_{train_labels}_{fold}.npz")
         test_start = int(s["test"][0])
         self.span = {k: tuple(map(int, s[k])) for k in ("train", "val")}
         used = np.nonzero(f["eligible"][self.span["train"][0] + 1 - lookback:self.span["val"][1]].any(0))[0]

@@ -1,10 +1,11 @@
 """Latih model dan nilai di validasi fold pengembangan.
 
-python -m training.run_experiments --models all --seeds 5 --tuned
-Hanya fold 1 yang dipakai: validasi fold berikutnya beririsan dengan periode test fold sebelumnya.
+python -m training.run_experiments --models all --seeds 5 --tuned [--folds fold1 inner1] [--labels denoised raw]
+Hanya fold 1 dan inner1 yang dipakai: validasi fold berikutnya beririsan dengan periode test fold sebelumnya.
 """
 import argparse
 import datetime
+import itertools
 import json
 import os
 import subprocess
@@ -50,8 +51,8 @@ def model_config(name, tuned):
     return with_parameters(CONFIG, chosen.get("stgat" if name in STGAT else name, {}))
 
 
-def load_data(name, config, fold):
-    return FoldDataset(fold, config["lookback"], config["model"]["neighbors"], DEVICE, **DATA_VARIANT.get(name, {}))
+def load_data(name, config, fold, train_labels="denoised"):
+    return FoldDataset(fold, config["lookback"], config["model"]["neighbors"], DEVICE, **{"train_labels": train_labels, **DATA_VARIANT.get(name, {})})
 
 
 def train_and_predict(name, seed, data, config):
@@ -69,25 +70,25 @@ def git_state():
     return run("rev-parse", "HEAD") + (" (ada perubahan yang belum di-commit)" if run("status", "--porcelain", "--", "configs", "models", "preprocess", "training") else "")
 
 
-def run(name, seed, data, config, tuned):
+def run(name, seed, data, config, tuned, fold, train_labels):
     started = time.time()
     logits, log = train_and_predict(name, seed, data, config)
     r, c, y = data.samples("val")
     temperature = fit_temperature(logits, y) if name not in ("class_prior", "random_guess") else 1.0
     p = calibrated(logits, temperature)
     tau = choose_tau(p, config["selective"]["target_coverage"])
-    run_id = f"{datetime.datetime.now():%Y%m%d-%H%M%S}_{name}_fold{config['development_fold']}_seed{seed}"
+    run_id = f"{datetime.datetime.now():%Y%m%d-%H%M%S}_{name}_{fold}_{train_labels}_seed{seed}"
     folder = RESULTS / "runs" / run_id
     folder.mkdir(parents=True)
     result = dict(split="val", temperature=temperature, tau=tau, no_abstention=metrics(p, y), selective=metrics(p, y, tau))
     pd.DataFrame(dict(date=data.dates[r], ticker=data.tickers[c], y_raw=y - 1, p_lower=p[:, 0], p_vertical=p[:, 1], p_upper=p[:, 2])).to_parquet(folder / "preds_val.parquet", index=False)
     (folder / "metrics.json").write_text(json.dumps(result, indent=1), newline="\n")
-    (folder / "config.yaml").write_text(yaml.safe_dump(dict(model_name=name, seed=seed, tuned=tuned, **config), sort_keys=False), newline="\n")
+    (folder / "config.yaml").write_text(yaml.safe_dump(dict(model_name=name, seed=seed, tuned=tuned, fold=fold, train_labels=train_labels, **config), sort_keys=False), newline="\n")
     (folder / "git_commit.txt").write_text(git_state() + "\n", newline="\n")
     pd.DataFrame(log, columns=["epoch", "train_loss", "val_loss"]).to_csv(folder / "train_log.csv", index=False, lineterminator="\n")
-    row = dict(run_id=run_id, model=name, fold=config["development_fold"], seed=seed, split="val", seconds=round(time.time() - started, 1),
+    row = dict(run_id=run_id, model=name, fold=fold, seed=seed, split="val", seconds=round(time.time() - started, 1),
                epochs=len(log), temperature=temperature, tau=tau, **result["no_abstention"],
-               **{f"selective_{k}": result["selective"][k] for k in ("coverage", "macro_f1", "entry_precision", "entry_signals", "false_entry_rate")}, tuned=tuned)
+               **{f"selective_{k}": result["selective"][k] for k in ("coverage", "macro_f1", "entry_precision", "entry_signals", "false_entry_rate")}, tuned=tuned, train_labels=train_labels)
     pd.DataFrame([row]).to_csv(REGISTRY, mode="a", header=not REGISTRY.exists(), index=False, lineterminator="\n", float_format="%.6f")
     return row
 
@@ -98,15 +99,19 @@ def main():
     ap.add_argument("--models", nargs="+", default=["all"], choices=["all", *every])
     ap.add_argument("--seeds", type=int, default=1)
     ap.add_argument("--tuned", action="store_true", help="pakai configs/tuned_models.yaml")
+    ap.add_argument("--folds", nargs="+", default=[f"fold{CONFIG['development_fold']}"], choices=["fold1", "inner1"])
+    ap.add_argument("--labels", nargs="+", default=["denoised"])
     a = ap.parse_args()
     rows = []
     for name in every if "all" in a.models else a.models:
         config = model_config(name, a.tuned)
-        data = load_data(name, config, f"fold{config['development_fold']}")
-        for seed in range(a.seeds):
-            rows.append(run(name, seed, data, config, a.tuned))
-            print({k: rows[-1][k] for k in ("model", "seed", "seconds", "epochs", "macro_f1", "entry_precision", "mse")}, flush=True)
-    table = pd.DataFrame(rows).groupby("model", sort=False)[["macro_f1", "entry_precision", "entry_recall", "entry_pr_auc", "auc_ovr", "mse", "mae", "selective_entry_precision"]].agg(["mean", "std"])
+        for fold, labels in itertools.product(a.folds, a.labels):
+            data = load_data(name, config, fold, labels)
+            labels = DATA_VARIANT.get(name, {}).get("train_labels", labels)
+            for seed in range(a.seeds):
+                rows.append(run(name, seed, data, config, a.tuned, fold, labels))
+                print({k: rows[-1][k] for k in ("model", "fold", "train_labels", "seed", "seconds", "epochs", "macro_f1", "entry_precision", "mse")}, flush=True)
+    table = pd.DataFrame(rows).groupby(["model", "fold", "train_labels"], sort=False)[["macro_f1", "entry_precision", "entry_recall", "entry_pr_auc", "auc_ovr", "mse", "mae", "selective_entry_precision"]].agg(["mean", "std"])
     print(table.round(4).to_string())
 
 
