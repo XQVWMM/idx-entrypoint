@@ -1,0 +1,35 @@
+model_name: transformer
+seed: 0
+tuned: true
+fold: inner1
+train_labels: delay5
+development_fold: 1
+lookback: 40
+loss:
+  gamma: 2.0
+optimizer:
+  lr: 0.0015153078542396842
+  weight_decay: 0.0012765240687867203
+  batch_days: 8
+  max_epochs: 60
+  patience: 10
+  grad_clip: 1.0
+model:
+  hidden: 64
+  heads: 2
+  blocks: 2
+  dropout: 0.3532894336184938
+  neighbors: 5
+selective:
+  target_coverage: 0.2
+lightgbm:
+  learning_rate: 0.03
+  num_leaves: 31
+  min_child_samples: 200
+  subsample: 0.8
+  subsample_freq: 1
+  colsample_bytree: 0.8
+  n_estimators: 1000
+  early_stopping: 50
+tuning:
+  trials: 50

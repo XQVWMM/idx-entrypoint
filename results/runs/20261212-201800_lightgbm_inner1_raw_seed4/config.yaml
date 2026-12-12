@@ -1,0 +1,35 @@
+model_name: lightgbm
+seed: 4
+tuned: true
+fold: inner1
+train_labels: raw
+development_fold: 1
+lookback: 20
+loss:
+  gamma: 2.0
+optimizer:
+  lr: 0.0005
+  weight_decay: 0.0001
+  batch_days: 8
+  max_epochs: 60
+  patience: 10
+  grad_clip: 1.0
+model:
+  hidden: 64
+  heads: 4
+  blocks: 2
+  dropout: 0.2
+  neighbors: 5
+selective:
+  target_coverage: 0.2
+lightgbm:
+  learning_rate: 0.009584734188869274
+  num_leaves: 44
+  min_child_samples: 251
+  subsample: 0.722687515268692
+  subsample_freq: 1
+  colsample_bytree: 0.3119351143989546
+  n_estimators: 1000
+  early_stopping: 50
+tuning:
+  trials: 50
