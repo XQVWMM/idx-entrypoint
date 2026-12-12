@@ -1,0 +1,31 @@
+model_name: class_prior
+seed: 1
+development_fold: 1
+lookback: 20
+loss:
+  gamma: 2.0
+optimizer:
+  lr: 0.0005
+  weight_decay: 0.0001
+  batch_days: 8
+  max_epochs: 60
+  patience: 10
+  grad_clip: 1.0
+model:
+  hidden: 64
+  heads: 4
+  blocks: 2
+  dropout: 0.2
+  neighbors: 5
+selective:
+  min_coverage: 0.05
+  tau_step: 0.01
+lightgbm:
+  learning_rate: 0.03
+  num_leaves: 31
+  min_child_samples: 200
+  subsample: 0.8
+  subsample_freq: 1
+  colsample_bytree: 0.8
+  n_estimators: 1000
+  early_stopping: 50

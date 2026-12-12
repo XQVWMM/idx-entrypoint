@@ -29,7 +29,7 @@ CONFIG = yaml.safe_load((ROOT / "configs/training.yaml").read_text(encoding="utf
 
 def git_state():
     run = lambda *a: subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
-    return run("rev-parse", "HEAD") + (" (ada perubahan yang belum di-commit)" if run("status", "--porcelain", "--", "*.py", "*.yaml") else "")
+    return run("rev-parse", "HEAD") + (" (ada perubahan yang belum di-commit)" if run("status", "--porcelain", "--", "configs", "models", "preprocess", "training") else "")
 
 
 def run(name, seed, data, config):
