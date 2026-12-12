@@ -4,6 +4,6 @@ __pycache__/
 *.md
 spec/
 
-# hasil olahan; dibuat ulang dari data/raw oleh src/pipeline.py
+# hasil olahan; dibuat ulang dari data/raw oleh preprocess/run_preprocessing.py
 data/**/*.parquet
 data/**/*.npz

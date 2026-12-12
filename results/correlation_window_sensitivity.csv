@@ -1,0 +1,7 @@
+window,korelasi_dalam_window,korelasi_20_hari_berikutnya,tetangga_sama_setelah_5_hari
+20,0.5804,0.243,0.5077
+40,0.496,0.2688,0.6784
+60,0.4611,0.2826,0.7518
+90,0.436,0.2971,0.8162
+120,0.4229,0.3014,0.849
+semua pasangan,,0.1554,

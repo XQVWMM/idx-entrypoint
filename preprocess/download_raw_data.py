@@ -8,7 +8,7 @@ import zipfile
 import pandas as pd
 import requests
 
-from src.config import RAW, ROOT
+from preprocess.config import RAW, ROOT
 
 YAHOO = RAW / "yahoo"
 START, END = "2020-06-01", "2026-12-12"  # awal lebih dini untuk warm-up fitur 60 hari

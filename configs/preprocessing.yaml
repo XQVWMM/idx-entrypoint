@@ -21,6 +21,10 @@ denoiser:
   batch: 1024
   lr: 0.001
   seed: 0
+graph:
+  window: 60
+  min_overlap: 0.5
+  max_neighbors: 10
 split:
   train: 504
   val: 126
