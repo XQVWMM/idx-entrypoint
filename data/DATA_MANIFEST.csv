@@ -155,4 +155,5 @@ data/raw/yahoo/WOOD.JK.json,https://query1.finance.yahoo.com/v8/finance/chart/WO
 data/raw/yahoo/WSBP.JK.json,https://query1.finance.yahoo.com/v8/finance/chart/WSBP.JK,2026-12-12,1575,WSBP.JK,be4cfa4afdb55e6a5e10b5b9a01762a7e629f61977bcc33f6d58e03e0c39ceb3
 data/raw/yahoo/WTON.JK.json,https://query1.finance.yahoo.com/v8/finance/chart/WTON.JK,2026-12-12,1575,WTON.JK,f76394b50ab21ee9de09364ac8b4a23a9c87cfc6c3eeecfeab2229f09f2fb6b6
 data/raw/idx_github/Dataset-Saham-IDX.zip,https://codeload.github.com/wildangunawan/Dataset-Saham-IDX/zip/bc0ac7712ce5e46f1067349e13ab9f338883c6c4,2026-12-12,,958 saham,bf356dcffc3bcd9aef326029beb7dd8ee240be9577f43c8abdb098ec6a38bf61
+data/raw/idx_github/Dataset-Saham-IDX-2026-05.zip,https://codeload.github.com/KAnggara75/Dataset-Saham-IDX/zip/ad3fba81abb236966b944bffde67c6c5ced8395b,2026-12-13,,958 saham,30aa83161a912ed5a6bcd8c0e96ef15f230f8349702b16dbc85619bc6d8b49eb
 data/raw/index/idx80_events.json,disalin manual dari artikel; URL per peristiwa di dalam file,2026-12-12,22,IDX80,21d8c2dde9b781d2d594450bbe2685078f0d480555753e8adacf85e7ca51d290
