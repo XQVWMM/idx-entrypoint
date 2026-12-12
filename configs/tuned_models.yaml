@@ -58,3 +58,105 @@ denoised:
     model.hidden: 64
     optimizer.lr: 0.0015153078542396842
     optimizer.weight_decay: 0.0012765240687867203
+lag_corrected:
+  gat_lstm:
+    lookback: 40
+    loss.gamma: 2.0
+    model.blocks: 1
+    model.dropout: 0.27544060538492815
+    model.heads: 4
+    model.hidden: 64
+    model.neighbors: 5
+    optimizer.lr: 7.904717922346829e-05
+    optimizer.weight_decay: 3.2787264983352775e-05
+  lightgbm:
+    lightgbm.colsample_bytree: 0.43733977369298693
+    lightgbm.learning_rate: 0.0609354526733261
+    lightgbm.min_child_samples: 52
+    lightgbm.num_leaves: 4
+    lightgbm.subsample: 0.4296081353718785
+  lstm:
+    lookback: 10
+    loss.gamma: 2.0
+    model.blocks: 1
+    model.dropout: 0.3180473268070736
+    model.hidden: 64
+    optimizer.lr: 0.0011954552220701153
+    optimizer.weight_decay: 0.0341579630607654
+  tft:
+    lookback: 10
+    loss.gamma: 2.0
+    model.dropout: 0.2635142235674186
+    model.heads: 2
+    model.hidden: 32
+    optimizer.lr: 0.0001319631153223918
+    optimizer.weight_decay: 0.004106241549127919
+  transformer:
+    lookback: 40
+    loss.gamma: 0.0
+    model.blocks: 3
+    model.dropout: 0.30878244383173253
+    model.heads: 2
+    model.hidden: 64
+    optimizer.lr: 0.0005275232289113261
+    optimizer.weight_decay: 0.0006735336321603038
+raw:
+  gat_lstm:
+    lookback: 40
+    loss.gamma: 2.0
+    model.blocks: 1
+    model.dropout: 0.10125016174434616
+    model.heads: 4
+    model.hidden: 64
+    model.neighbors: 3
+    optimizer.lr: 0.0010325179691870448
+    optimizer.weight_decay: 0.0004890539429524126
+  lightgbm:
+    lightgbm.colsample_bytree: 0.9029497460082629
+    lightgbm.learning_rate: 0.09188404458073553
+    lightgbm.min_child_samples: 738
+    lightgbm.num_leaves: 7
+    lightgbm.subsample: 0.5864960881983988
+  lstm:
+    lookback: 40
+    loss.gamma: 0.0
+    model.blocks: 1
+    model.dropout: 0.2174246463444855
+    model.hidden: 64
+    optimizer.lr: 0.00040068785324927564
+    optimizer.weight_decay: 0.007720859188971656
+  master:
+    lookback: 10
+    loss.gamma: 2.0
+    model.dropout: 0.2493046952335293
+    model.heads: 4
+    model.hidden: 32
+    optimizer.lr: 0.0005527714526029777
+    optimizer.weight_decay: 0.08941014386476968
+  stgat:
+    lookback: 20
+    loss.gamma: 0.0
+    model.blocks: 1
+    model.dropout: 0.19730605690494976
+    model.heads: 2
+    model.hidden: 16
+    model.neighbors: 10
+    optimizer.lr: 0.00028958483204282294
+    optimizer.weight_decay: 0.005265562733604085
+  tft:
+    lookback: 10
+    loss.gamma: 2.0
+    model.dropout: 0.481099604606794
+    model.heads: 4
+    model.hidden: 16
+    optimizer.lr: 9.432515809078583e-05
+    optimizer.weight_decay: 0.002016644460134975
+  transformer:
+    lookback: 20
+    loss.gamma: 1.0
+    model.blocks: 2
+    model.dropout: 0.35458520214646505
+    model.heads: 2
+    model.hidden: 32
+    optimizer.lr: 0.0007852775958510019
+    optimizer.weight_decay: 2.0347976815227087e-05
