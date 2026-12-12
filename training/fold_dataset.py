@@ -8,16 +8,19 @@ from preprocess.walk_forward_split import standardize
 
 
 class FoldDataset:
-    """`fold`: "fold1".."fold6", atau "inner1" untuk tuning. `train_labels`: "raw", "lag_corrected", "denoised", atau varian dari preprocess/denoiser_variants.py."""
+    """`fold`: "fold1".."fold6", atau "inner1" untuk tuning. `train_labels`: "raw", "lag_corrected", "denoised", atau varian dari preprocess/denoiser_variants.py.
 
-    def __init__(self, fold, lookback, neighbors, device, train_labels="denoised", static_graph=False):
+    `splits`: ("train", "val") tidak memuat apa pun dari periode test; ("test",) hanya untuk evaluasi akhir.
+    """
+
+    def __init__(self, fold, lookback, neighbors, device, train_labels="denoised", static_graph=False, splits=("train", "val")):
         f, g, s = np.load(OUT / "features.npz"), np.load(OUT / "graph.npz"), np.load(OUT / f"split_{fold}.npz")
         raw = np.load(OUT / "labels_raw.npz")
         train = raw if train_labels == "raw" else np.load(OUT / f"labels_{train_labels}_{fold}.npz")
-        test_start = int(s["test"][0])
-        self.span = {k: tuple(map(int, s[k])) for k in ("train", "val")}
-        used = np.nonzero(f["eligible"][self.span["train"][0] + 1 - lookback:self.span["val"][1]].any(0))[0]
-        cut = lambda a: a[:test_start][:, used]
+        end = int(s["test"][1 if "test" in splits else 0])
+        self.span = {k: tuple(map(int, s[k])) for k in splits}
+        used = np.nonzero(f["eligible"][self.span[splits[0]][0] + 1 - lookback:self.span[splits[-1]][1]].any(0))[0]
+        cut = lambda a: a[:end][:, used]
         active = cut(f["eligible"])
         if static_graph:
             fixed = (s["static_correlation"] if fold == "inner1" else g["static_correlation"][int(fold.removeprefix("fold")) - 1])[np.ix_(used, used)]
@@ -26,8 +29,8 @@ class FoldDataset:
             position = np.full(len(f["tickers"]) + 1, -1)
             position[used] = np.arange(len(used))
             peers = position[cut(g["neighbors"])[:, :, :neighbors].astype("int64")]
-        self.dates, self.tickers, self.lookback, self.device = f["dates"][:test_start], f["tickers"][used], lookback, device
-        self.X = standardize(cut(f["X"]), s["mu"], s["sd"])
+        self.dates, self.tickers, self.lookback, self.device = f["dates"][:end], f["tickers"][used], lookback, device
+        self.X, self.eligible = standardize(cut(f["X"]), s["mu"], s["sd"]), active
         self.y_train, self.y_raw = cut(train["y"]), cut(raw["y"])
         self.uniqueness = np.nan_to_num(cut(train["uniqueness"]))
         put = lambda a: torch.as_tensor(a, device=device)
@@ -42,11 +45,14 @@ class FoldDataset:
         return self.x[t], self.neighbors[t], self.active[t]
 
     def samples(self, split):
-        """Posisi (hari, saham) dan kelas 0/1/2 untuk label -1/0/+1; validasi selalu memakai label raw."""
+        """Posisi (hari, saham) dan kelas 0/1/2 untuk label -1/0/+1; validasi dan test selalu memakai label raw.
+
+        Test berisi semua saham-hari yang memenuhi syarat; kelas -1 = label tidak teramati (tidak dinilai, tetapi tetap bisa dibeli di backtest).
+        """
         y = self.y_train if split == "train" else self.y_raw
         lo, hi = self.span[split]
-        r, c = np.nonzero(np.isfinite(y[lo:hi]))
-        return r + lo, c, y[r + lo, c].astype("int64") + 1
+        r, c = np.nonzero((self.eligible if split == "test" else np.isfinite(y))[lo:hi])
+        return r + lo, c, np.nan_to_num(y[r + lo, c], nan=-2).astype("int64") + 1
 
     def class_weights(self):
         """Kebalikan frekuensi kelas di train, rata-rata 1."""

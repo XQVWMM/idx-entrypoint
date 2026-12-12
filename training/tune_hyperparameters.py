@@ -16,7 +16,7 @@ import torch
 import yaml
 from optuna.trial import TrialState
 
-from training.run_experiments import CONFIG, RESULTS, TUNED, load_data, train_and_predict, with_parameters
+from training.run_experiments import CONFIG, RESULTS, TUNED, load_data, train, with_parameters
 from training.selective_metrics import metrics, calibrated
 
 INNER_FOLDS = ("inner1", "fold1")
@@ -48,8 +48,8 @@ def evaluate(name, labels, chosen, seed):
     config, result = with_parameters(CONFIG, chosen), {}
     for fold in INNER_FOLDS:
         data = cached_data(name, labels, config["lookback"], config["model"]["neighbors"], fold)
-        logits, log = train_and_predict(name, seed, data, config)
-        m = metrics(calibrated(logits, 1.0), data.samples("val")[2])
+        predictor, log = train(name, seed, data, config)
+        m = metrics(calibrated(predictor(data, "val"), 1.0), data.samples("val")[2])
         result.update({f"{fold}_{k}": m[k] for k in ("macro_f1", "entry_precision", "auc_ovr")}, **{f"{fold}_epochs": len(log)})
     return result
 

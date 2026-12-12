@@ -5,6 +5,7 @@ Hanya fold 1 dan inner1 yang dipakai: validasi fold berikutnya beririsan dengan 
 """
 import argparse
 import datetime
+import functools
 import itertools
 import json
 import os
@@ -55,29 +56,35 @@ def model_config(name, hyperparameters):
     return with_parameters(CONFIG, chosen["stgat" if name in STGAT else name])
 
 
-def load_data(name, config, fold, train_labels="denoised"):
-    return FoldDataset(fold, config["lookback"], config["model"]["neighbors"], DEVICE, **{"train_labels": train_labels, **DATA_VARIANT.get(name, {})})
+def load_data(name, config, fold, train_labels="denoised", splits=("train", "val")):
+    return FoldDataset(fold, config["lookback"], config["model"]["neighbors"], DEVICE, splits=splits, **{"train_labels": train_labels, **DATA_VARIANT.get(name, {})})
 
 
-def train_and_predict(name, seed, data, config):
-    """Logit validasi dan log per epoch."""
+def train(name, seed, data, config):
+    """Fungsi (data, split) -> logit, dan log per epoch."""
     set_seed(seed)
     if name in SIMPLE:
         return SIMPLE[name](data, config, seed), []
     model = NEURAL[name](data.x.shape[-1], config["model"]).to(data.device)
     log = fit(model, data, config, seed)
-    return predict(model, data, "val"), log
+    return functools.partial(predict, model), log
 
 
 def git_state():
     run = lambda *a: subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
-    return run("rev-parse", "HEAD") + (" (ada perubahan yang belum di-commit)" if run("status", "--porcelain", "--", "configs", "models", "preprocess", "training") else "")
+    return run("rev-parse", "HEAD") + (" (ada perubahan yang belum di-commit)" if run("status", "--porcelain", "--", "configs", "evaluation", "models", "preprocess", "training") else "")
 
 
-def run(name, seed, data, config, hyperparameters, fold, train_labels):
+def save_predictions(path, data, split, p):
+    r, c, y = data.samples(split)
+    pd.DataFrame(dict(date=data.dates[r], ticker=data.tickers[c], y_raw=pd.Series(y - 1).where(y >= 0), p_lower=p[:, 0], p_vertical=p[:, 1], p_upper=p[:, 2])).to_parquet(path, index=False)
+
+
+def run(name, seed, data, config, hyperparameters, fold, train_labels, test=None, registry=REGISTRY):
+    """Latih, nilai di validasi, simpan. `test`: dataset test; prediksinya hanya disimpan, tidak dinilai di sini."""
     started = time.time()
-    logits, log = train_and_predict(name, seed, data, config)
-    r, c, y = data.samples("val")
+    predictor, log = train(name, seed, data, config)
+    logits, y = predictor(data, "val"), data.samples("val")[2]
     temperature = fit_temperature(logits, y) if name not in ("class_prior", "random_guess") else 1.0
     p = calibrated(logits, temperature)
     tau = choose_tau(p, config["selective"]["target_coverage"])
@@ -85,7 +92,9 @@ def run(name, seed, data, config, hyperparameters, fold, train_labels):
     folder = RESULTS / "runs" / run_id
     folder.mkdir(parents=True)
     result = dict(split="val", temperature=temperature, tau=tau, no_abstention=metrics(p, y), selective=metrics(p, y, tau))
-    pd.DataFrame(dict(date=data.dates[r], ticker=data.tickers[c], y_raw=y - 1, p_lower=p[:, 0], p_vertical=p[:, 1], p_upper=p[:, 2])).to_parquet(folder / "preds_val.parquet", index=False)
+    save_predictions(folder / "preds_val.parquet", data, "val", p)
+    if test is not None:
+        save_predictions(folder / "preds_test.parquet", test, "test", calibrated(predictor(test, "test"), temperature))
     (folder / "metrics.json").write_text(json.dumps(result, indent=1), newline="\n")
     (folder / "config.yaml").write_text(yaml.safe_dump(dict(model_name=name, seed=seed, hyperparameters=hyperparameters, fold=fold, train_labels=train_labels, **config), sort_keys=False), newline="\n")
     (folder / "git_commit.txt").write_text(git_state() + "\n", newline="\n")
@@ -93,7 +102,7 @@ def run(name, seed, data, config, hyperparameters, fold, train_labels):
     row = dict(run_id=run_id, model=name, fold=fold, seed=seed, split="val", seconds=round(time.time() - started, 1),
                epochs=len(log), temperature=temperature, tau=tau, **result["no_abstention"],
                **{f"selective_{k}": result["selective"][k] for k in ("coverage", "macro_f1", "entry_precision", "entry_signals", "false_entry_rate")}, hyperparameters=hyperparameters, train_labels=train_labels)
-    pd.DataFrame([row]).to_csv(REGISTRY, mode="a", header=not REGISTRY.exists(), index=False, lineterminator="\n", float_format="%.6f")
+    pd.DataFrame([row]).to_csv(registry, mode="a", header=not registry.exists(), index=False, lineterminator="\n", float_format="%.6f")
     return row
 
 

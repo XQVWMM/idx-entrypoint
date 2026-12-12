@@ -17,10 +17,11 @@ METRICS = ("macro_f1", "entry_gap", "entry_gap_coverage20", "mse")
 SEEDS = 5
 
 
-def daily(p, y, day):
-    """Jumlah per hari tanpa abstain, dengan abstain, dan kesalahan kuadrat."""
+def daily(p, y, day, tau=None):
+    """Jumlah per hari tanpa abstain, dengan abstain, dan kesalahan kuadrat. `tau` bawaan dipilih dari `p` sendiri (validasi)."""
     error = np.bincount(day, ((p - np.eye(3)[y]) ** 2).sum(1))
-    return daily_counts(p, y, day, 0.0), daily_counts(p, y, day, choose_tau(p, CONFIG["selective"]["target_coverage"])), error
+    tau = choose_tau(p, CONFIG["selective"]["target_coverage"]) if tau is None else tau
+    return daily_counts(p, y, day, 0.0), daily_counts(p, y, day, tau), error
 
 
 def measure(parts, weights):
