@@ -9,7 +9,7 @@ from preprocess.config import OUT, PANEL, SPEC
 from preprocess.correlation_graph import dynamic_graph, static_correlation
 from preprocess import build_price_panel, compare_price_sources, convert_raw_to_csv, download_raw_data
 from preprocess.build_price_panel import band_widths
-from preprocess.price_autoencoder import denoise
+from preprocess.price_autoencoder import denoise, lag_corrected_path
 from preprocess.technical_features import eligible, features
 from preprocess.triple_barrier_label import triple_barrier, uniqueness, wide
 from preprocess.walk_forward_split import folds, scaler
@@ -31,10 +31,18 @@ def arrays():
     return dict(dates=dates, tickers=tickers, feat=feat, use=use, close=grid(panel.close), valid=grid(panel.valid), price=P.to_numpy(), sigma=grid(feat.ewma_vol), returns=grid(feat.ret_cc))
 
 
-def label(a, path):
-    y, t1 = triple_barrier(path, a["sigma"], LB["k_up"], LB["k_dn"], LB["horizon"], a["valid"] & np.isfinite(path))
+def label(a, price, path=None):
+    y, t1 = triple_barrier(price, a["sigma"], LB["k_up"], LB["k_dn"], LB["horizon"], a["valid"] & np.isfinite(price), path)
     y[~a["use"]] = np.nan
     return y, t1
+
+
+def lag_corrected_label(a, net, train_end, upto):
+    """Label latih terdenoise tanpa efek keterlambatan filter. Hanya sampel train, dan hanya harga sebelum `upto` (awal validasi)."""
+    y, t1 = label(a, a["price"], lag_corrected_path(a["price"], a["valid"], net, SPEC["denoiser"]["window_q"], upto))
+    u = uniqueness(y, t1)
+    y[train_end:] = np.nan
+    return dict(y=y, t1=t1, uniqueness=u)
 
 
 def stage_data():
@@ -66,13 +74,15 @@ def stage_label():
     dist, meta = [], []
     for f in folds(dates, SPEC["split"], LB["horizon"]):
         tr, te = f["train"], f["test"]
-        smooth, _ = denoise(price, a["valid"], a["use"], f["train_span"], te[0], SPEC["denoiser"])
+        smooth, net = denoise(price, a["valid"], a["use"], f["train_span"], te[0], SPEC["denoiser"])
+        corrected = lag_corrected_label(a, net, tr[1], f["val"][0])
+        np.savez_compressed(OUT / f"labels_lag_corrected_fold{f['fold']}.npz", **corrected)
         yd, t1d = label(a, smooth)
         yd[te[0]:] = np.nan  # label terdenoise hanya untuk latih/validasi; test selalu dinilai dengan label raw
         np.savez_compressed(OUT / f"labels_denoised_fold{f['fold']}.npz", y=yd, t1=t1d, uniqueness=uniqueness(yd, t1d))
         for split in ("train", "val", "test"):
             lo, hi = f[split]
-            for kind, lab in (("raw", y), ("denoised", yd)):
+            for kind, lab in (("raw", y), ("denoised", yd), ("lag_corrected", corrected["y"])):
                 q = lab[lo:hi][np.isfinite(lab[lo:hi])]
                 if len(q):
                     dist.append(dict(fold=f["fold"], split=split, label=kind, n=len(q), n_entry=int((q == 1).sum()),
@@ -114,13 +124,15 @@ def stage_inner():
     first = folds(a["dates"], s, LB["horizon"])[0]
     begin, end = first["train_span"]
     val, cut = end - s["val"], LB["horizon"] + s["embargo"]
-    smooth, _ = denoise(a["price"], a["valid"], a["use"], (begin, val), end, SPEC["denoiser"])
+    smooth, net = denoise(a["price"], a["valid"], a["use"], (begin, val), end, SPEC["denoiser"])
+    np.savez_compressed(OUT / "labels_lag_corrected_inner1.npz", **lag_corrected_label(a, net, val - cut, val))
     y, t1 = label(a, smooth)
     y[end:] = np.nan
     np.savez_compressed(OUT / "labels_denoised_inner1.npz", y=y, t1=t1, uniqueness=uniqueness(y, t1))
     names = np.array(a["feat"].columns)
     mu, sd = scaler(a["feat"].to_numpy("float32").reshape(*a["use"].shape, -1), a["use"], (begin, val), names)
-    np.savez_compressed(OUT / "split_inner1.npz", mu=mu, sd=sd, train=(begin, val - cut), val=(val, end - cut), test=(end, end))
+    np.savez_compressed(OUT / "split_inner1.npz", mu=mu, sd=sd, train=(begin, val - cut), val=(val, end - cut), test=(end, end),
+                        static_correlation=static_correlation(a["returns"], (begin, val), SPEC["graph"]["min_overlap"]))
     print("fold dalam: train", a["dates"][begin].date(), "-", a["dates"][val - cut - 1].date(), "| val", a["dates"][val].date(), "-", a["dates"][end - cut - 1].date())
 
 

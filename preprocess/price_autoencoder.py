@@ -41,6 +41,7 @@ def denoise(price, valid, use, span, upto, c):
     gen = torch.Generator().manual_seed(c["seed"])
     X = torch.from_numpy(W[train] / scale)
     net = Denoiser(c["window_q"], c["hidden"], c["latent"])
+    net.scale = scale
     opt = torch.optim.Adam(net.parameters(), lr=c["lr"])
     for _ in range(c["epochs"]):
         for b in torch.randperm(len(X), generator=gen).split(c["batch"]):
@@ -59,3 +60,31 @@ def denoise(price, valid, use, span, upto, c):
     end = end[at[end, 1] == at[end - k, 1]]
     out[at[end - k, 0], at[end, 1]] = np.exp(last + mean)[end]
     return out, net
+
+
+def lag_corrected_path(price, valid, net, q, upto):
+    """path(s): harga hari t ditambah perubahan harga terdenoise s.d. t+s yang berasal dari pergerakan setelah t saja.
+
+    Dalam log: denoise(window s.d. t+s) - denoise(window yang sama bila harga diam sejak t). Kejaran filter terhadap pergerakan
+    sebelum t ada di kedua suku, jadi saling menghapus. Berlaku bila t+1..t+s semuanya hari perdagangan; memakai harga sebelum `upto`.
+    """
+    W, mean, at, _ = windows(price[:upto], valid[:upto], q)
+    W = W + mean[:, None]
+    row = np.full(price.shape, -1)
+    row[at[:, 0], at[:, 1]] = np.arange(len(at))
+
+    def last(w):
+        m = w.mean(1, keepdims=True)
+        with torch.no_grad():
+            return net(torch.from_numpy(((w - m) / net.scale).astype("float32")))[:, -1].numpy() * net.scale + m[:, 0]
+
+    def path(s):
+        out = np.full(price.shape, np.nan)
+        t, i = np.nonzero(row[s:] >= 0)
+        moved = W[row[t + s, i]]
+        still = moved.copy()
+        still[:, -min(s, q):] = np.log(price[t, i])[:, None]
+        out[t, i] = price[t, i] * np.exp(last(moved) - last(still))
+        return out
+
+    return path

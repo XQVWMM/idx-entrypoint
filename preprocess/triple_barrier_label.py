@@ -3,8 +3,8 @@ import numpy as np
 import pandas as pd
 
 
-def triple_barrier(price, sigma, k_up, k_dn, horizon, valid):
-    """price, sigma, valid: array [T x N].
+def triple_barrier(price, sigma, k_up, k_dn, horizon, valid, path=None):
+    """price, sigma, valid: array [T x N]. path(s): harga pada t+s yang diuji terhadap barrier hari t; bawaan: price.
 
     label NaN bila t tidak valid, horizon melewati akhir data, atau ada hari tanpa perdagangan sebelum sentuhan pertama
     (jalurnya tidak teramati). t1 = indeks hari barrier pertama tersentuh, dipakai untuk purging.
@@ -18,6 +18,9 @@ def triple_barrier(price, sigma, k_up, k_dn, horizon, valid):
     for s in range(1, horizon + 1):
         ahead, seen = np.full((T, N), np.nan), np.zeros((T, N), bool)
         ahead[:-s], seen[:-s] = price[s:], valid[s:]
+        if path is not None:
+            ahead = path(s)
+            seen &= np.isfinite(ahead)
         live &= seen
         hit = np.where(ahead >= up, 1, np.where(ahead <= dn, -1, 0))
         done = live & (hit != 0)

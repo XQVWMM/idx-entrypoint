@@ -5,6 +5,7 @@ import pytest
 
 from preprocess.config import OUT, PANEL, SPEC
 from preprocess.price_autoencoder import denoise
+from preprocess.run_preprocessing import lag_corrected_label
 from preprocess.technical_features import eligible, features
 from preprocess.walk_forward_split import folds, scaler
 
@@ -66,6 +67,13 @@ def test_denoiser_and_scaler_ignore_data_after_train_span(panel):
     np.testing.assert_array_equal(delayed[0][:t - 4, traded], delayed[1][:t - 4, traded])
     assert (delayed[0][t - 4:t + 1] != delayed[1][t - 4:t + 1])[np.isfinite(delayed[0][t - 4:t + 1])].any()
     assert np.isnan(denoise(price, valid, use, f["train_span"], end, {**cfg, "delay": 5})[0][end - 5:]).all()
+    # label terkoreksi tidak melihat harga validasi
+    net = denoise(price, valid, use, f["train_span"], end, cfg)[1]
+    broken = price.copy()
+    broken[end:] *= 1.7
+    u, v = (lag_corrected_label(dict(price=x, sigma=d["sigma"], valid=valid, use=use), net, f["train"][1], end) for x in (price, broken))
+    np.testing.assert_array_equal(u["y"], v["y"])
+    np.testing.assert_array_equal(u["uniqueness"][:f["train"][1]], v["uniqueness"][:f["train"][1]])
     Xb = X.copy()
     Xb[end:] = 1e6
     for u, v in zip(scaler(X, use, f["train_span"], d["features"]), scaler(Xb, use, f["train_span"], d["features"])):

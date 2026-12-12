@@ -22,10 +22,13 @@ def main():
     for fold in ("inner1", "fold1"):
         s = np.load(OUT / f"split_{fold}.npz")
         (lo, hi), upto = s["train"], int(s["val"][0])
-        for name, change in VARIANTS.items():
-            smooth, _ = denoise(a["price"], a["valid"], a["use"], (lo, upto), upto, {**SPEC["denoiser"], **change})
-            y, t1 = label(a, smooth)
-            if name != "denoised":
+        for name, change in [*VARIANTS.items(), ("lag_corrected", None)]:
+            if name == "lag_corrected":
+                y = np.load(OUT / f"labels_lag_corrected_{fold}.npz")["y"]
+            else:
+                smooth, _ = denoise(a["price"], a["valid"], a["use"], (lo, upto), upto, {**SPEC["denoiser"], **change})
+                y, t1 = label(a, smooth)
+            if name not in ("denoised", "lag_corrected"):
                 y[hi:] = np.nan
                 np.savez_compressed(OUT / f"labels_{name}_{fold}.npz", y=y, t1=t1, uniqueness=uniqueness(y, t1))
             part = slice(lo, hi)

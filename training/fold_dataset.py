@@ -8,7 +8,7 @@ from preprocess.walk_forward_split import standardize
 
 
 class FoldDataset:
-    """`fold`: "fold1".."fold6", atau "inner1" untuk tuning. `train_labels`: "raw", "denoised", atau varian dari preprocess/denoiser_variants.py."""
+    """`fold`: "fold1".."fold6", atau "inner1" untuk tuning. `train_labels`: "raw", "lag_corrected", "denoised", atau varian dari preprocess/denoiser_variants.py."""
 
     def __init__(self, fold, lookback, neighbors, device, train_labels="denoised", static_graph=False):
         f, g, s = np.load(OUT / "features.npz"), np.load(OUT / "graph.npz"), np.load(OUT / f"split_{fold}.npz")
@@ -20,7 +20,7 @@ class FoldDataset:
         cut = lambda a: a[:test_start][:, used]
         active = cut(f["eligible"])
         if static_graph:
-            fixed = g["static_correlation"][int(fold.removeprefix("fold")) - 1][np.ix_(used, used)]
+            fixed = (s["static_correlation"] if fold == "inner1" else g["static_correlation"][int(fold.removeprefix("fold")) - 1])[np.ix_(used, used)]
             peers = np.stack([top_neighbors(fixed, a, neighbors)[0] for a in active]).astype("int64")
         else:
             position = np.full(len(f["tickers"]) + 1, -1)

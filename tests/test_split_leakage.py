@@ -15,6 +15,9 @@ def test_folds_are_purged_and_embargoed():
             t1, ok = lab["t1"], np.isfinite(lab["y"])
             assert c - t1[a:b][ok[a:b]].max() >= gap and g - t1[c:e][ok[c:e]].max() >= gap
         assert np.isnan(den["y"][g:]).all()
+        corrected = np.load(OUT / f"labels_lag_corrected_fold{k}.npz")
+        ok = np.isfinite(corrected["y"])
+        assert ok[a:b].sum() > 0.99 * np.isfinite(raw["y"][a:b]).sum() and not ok[b:].any() and c - corrected["t1"][a:b][ok[a:b]].max() >= gap
         seen += range(g, h)
     assert len(seen) == len(set(seen)) == SPEC["split"]["folds"] * SPEC["split"]["test"]
     assert str(d["dates"][seen[-1]]) == SPEC["data"]["end"]

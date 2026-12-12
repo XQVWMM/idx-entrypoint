@@ -1,6 +1,8 @@
 """Kasus dihitung manual: harga masuk 100, sigma 0,02, k 2 -> barrier 104 / 96, H = 3."""
 import numpy as np
+import torch
 
+from preprocess.price_autoencoder import Denoiser, lag_corrected_path
 from preprocess.triple_barrier_label import triple_barrier, uniqueness
 
 
@@ -60,3 +62,30 @@ def test_uniqueness_by_hand():
     y = np.array([[1.0], [1.0], [np.nan], [np.nan]])
     u = uniqueness(y, np.array([[2], [3], [-1], [-1]]))
     np.testing.assert_allclose(u[:2, 0], [0.75, 0.75])
+
+
+def example_prices():
+    """30 hari naik-turun, lompatan +10% pada hari 30, lalu harga diam."""
+    moves = np.random.default_rng(0).normal(0, 0.02, 30)
+    return 100 * np.exp(np.concatenate([moves.cumsum(), np.full(20, moves.sum() + 0.1)]))[:, None]
+
+
+def test_lag_corrected_path_ignores_moves_before_the_label_day():
+    """Harga yang diam setelah lompatan tidak boleh menghasilkan kenaikan susulan, apa pun bobot denoisernya."""
+    torch.manual_seed(0)
+    net, p = Denoiser(20, 16, 4), example_prices()
+    net.scale = 0.05
+    path = lag_corrected_path(p, np.ones_like(p, bool), net, 20, len(p))
+    for s in (1, 5, 10):
+        np.testing.assert_allclose(path(s)[30:50 - s], p[30:50 - s], rtol=1e-6)
+        assert np.isnan(path(s)[50 - s:]).all()
+
+
+def test_lag_corrected_path_without_denoising_is_the_price():
+    """Juga untuk window yang lebih pendek dari s, saat hari t sudah keluar dari window."""
+    net, p = torch.nn.Identity(), example_prices()
+    net.scale = 1.0
+    for q in (20, 6):
+        path = lag_corrected_path(p, np.ones_like(p, bool), net, q, len(p))
+        for s in (1, 5, 10):
+            np.testing.assert_allclose(path(s)[19:50 - s], p[19 + s:], rtol=1e-6)
