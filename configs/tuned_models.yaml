@@ -1,0 +1,59 @@
+gat_lstm:
+  lookback: 40
+  loss.gamma: 2.0
+  model.blocks: 2
+  model.dropout: 0.30308779501732186
+  model.heads: 4
+  model.hidden: 64
+  model.neighbors: 3
+  optimizer.lr: 0.002105531071787852
+  optimizer.weight_decay: 0.001207463273539035
+lightgbm:
+  lightgbm.colsample_bytree: 0.3119351143989546
+  lightgbm.learning_rate: 0.009584734188869274
+  lightgbm.min_child_samples: 251
+  lightgbm.num_leaves: 44
+  lightgbm.subsample: 0.722687515268692
+lstm:
+  lookback: 10
+  loss.gamma: 2.0
+  model.blocks: 1
+  model.dropout: 0.11283219533193524
+  model.hidden: 64
+  optimizer.lr: 0.0025830612026366976
+  optimizer.weight_decay: 2.96440657292037e-05
+master:
+  lookback: 10
+  loss.gamma: 0.0
+  model.dropout: 0.20126817969223004
+  model.heads: 2
+  model.hidden: 64
+  optimizer.lr: 0.000578803965693465
+  optimizer.weight_decay: 0.04048693488386164
+stgat:
+  lookback: 40
+  loss.gamma: 1.0
+  model.blocks: 2
+  model.dropout: 0.2592586592908313
+  model.heads: 4
+  model.hidden: 32
+  model.neighbors: 5
+  optimizer.lr: 0.0013495253430012807
+  optimizer.weight_decay: 8.351234811444104e-05
+tft:
+  lookback: 10
+  loss.gamma: 0.0
+  model.dropout: 0.3351090812998137
+  model.heads: 2
+  model.hidden: 64
+  optimizer.lr: 0.0006723354724268469
+  optimizer.weight_decay: 0.0008782687714328271
+transformer:
+  lookback: 40
+  loss.gamma: 2.0
+  model.blocks: 2
+  model.dropout: 0.3532894336184938
+  model.heads: 2
+  model.hidden: 64
+  optimizer.lr: 0.0015153078542396842
+  optimizer.weight_decay: 0.0012765240687867203
