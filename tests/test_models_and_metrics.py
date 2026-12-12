@@ -122,13 +122,14 @@ def test_metrics_by_hand():
     assert (decide(p, 0.65) == [2, -1, 0, -1]).all()
 
 
-def test_tau_respects_coverage_and_temperature_is_recovered():
+def test_tau_keeps_target_coverage_and_temperature_is_recovered():
     rng = np.random.default_rng(0)
     z = rng.normal(size=(20000, 3))
     p = calibrated(z, 1.0)
     y = (p.cumsum(1) < rng.random((len(p), 1))).sum(1)
     assert abs(fit_temperature(3 * z, y) - 3) < 0.15
-    assert metrics(p, y, choose_tau(p, y, 0.3, 0.01))["coverage"] >= 0.3
+    for level in (0.05, 0.2, 1.0):
+        assert np.isclose(metrics(p, y, choose_tau(p, level))["coverage"], level)
 
 
 def test_saved_metrics_match_saved_predictions():

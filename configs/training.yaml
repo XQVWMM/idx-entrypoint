@@ -16,8 +16,7 @@ model:
   dropout: 0.2
   neighbors: 5
 selective:
-  min_coverage: 0.05
-  tau_step: 0.01
+  target_coverage: 0.2
 lightgbm:
   learning_rate: 0.03
   num_leaves: 31

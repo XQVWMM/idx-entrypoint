@@ -44,7 +44,7 @@ def run(name, seed, data, config):
     r, c, y = data.samples("val")
     temperature = fit_temperature(logits, y) if name not in ("class_prior", "random_guess") else 1.0
     p = calibrated(logits, temperature)
-    tau = choose_tau(p, y, config["selective"]["min_coverage"], config["selective"]["tau_step"])
+    tau = choose_tau(p, config["selective"]["target_coverage"])
     run_id = f"{datetime.datetime.now():%Y%m%d-%H%M%S}_{name}_fold{config['development_fold']}_seed{seed}"
     folder = RESULTS / "runs" / run_id
     folder.mkdir(parents=True)

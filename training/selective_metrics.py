@@ -30,10 +30,10 @@ def class_scores(y, pred):
     return precision, recall, 2 * hit / np.maximum(given + actual, 1)
 
 
-def choose_tau(p, y, min_coverage, step):
-    """Pers. (11): macro-F1 tertinggi di validasi dengan coverage minimal; bila seri, tau terkecil."""
-    best = max((class_scores(y, decide(p, t))[2].mean(), -t) for t in np.arange(0, 1, step) if (p.max(1) >= t).mean() >= min_coverage)
-    return float(round(-best[1], 6))
+def choose_tau(p, coverage):
+    """Ambang yang menyisakan `coverage` prediksi paling yakin. Dipilih di validasi, dibekukan untuk test."""
+    confidence = np.sort(p.max(1))[::-1]
+    return float(confidence[int(np.ceil(coverage * len(p))) - 1])
 
 
 def risk_coverage_area(p, y):
