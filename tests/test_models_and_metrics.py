@@ -1,0 +1,145 @@
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+import torch
+import yaml
+
+from models.attention_layers import GraphAttention
+from models.baseline_models import BASELINES
+from preprocess.config import OUT, ROOT
+from training.focal_loss import focal_loss
+from training.fold_dataset import FoldDataset
+from training.selective_metrics import calibrated, choose_tau, decide, fit_temperature, metrics
+
+CONFIG = yaml.safe_load((ROOT / "configs/training.yaml").read_text(encoding="utf8"))
+GRAPH_MODELS = {"gat_lstm", "master"}
+
+
+def example(B=2, L=6, N=7, F=30, k=3):
+    g = torch.Generator().manual_seed(0)
+    active = torch.ones(B, L, N, dtype=torch.bool)
+    active[:, :, -1] = False
+    neighbors = torch.stack([torch.randperm(N - 2, generator=g)[:k] for _ in range(B * L * N)]).view(B, L, N, k)
+    neighbors = torch.where(neighbors >= torch.arange(N)[None, None, :, None], neighbors + 1, neighbors)
+    neighbors[neighbors >= N - 1] = -1
+    return torch.randn(B, L, N, F, generator=g), neighbors, active
+
+
+def build(name):
+    torch.manual_seed(0)
+    return BASELINES[name](30, CONFIG["model"]).eval()
+
+
+@pytest.fixture(scope="module")
+def data():
+    return FoldDataset(1, CONFIG["lookback"], CONFIG["model"]["neighbors"], "cpu")
+
+
+def test_graph_attention_matches_formula():
+    """Dibandingkan dengan pers. (6)-(7) yang dihitung per saham dengan loop."""
+    torch.manual_seed(0)
+    layer = GraphAttention(8, 2, 0.0).eval()
+    h, neighbors = torch.randn(1, 1, 5, 8), torch.tensor([[1, 2], [0, -1], [3, 4], [-1, -1], [0, 1]]).view(1, 1, 5, 2)
+    got = layer(h, neighbors)[0, 0]
+    x = h[0, 0]
+    for i in range(5):
+        around = [i] + [j for j in neighbors[0, 0, i].tolist() if j >= 0]
+        for m in range(2):
+            part = slice(4 * m, 4 * m + 4)
+            e = torch.stack([layer.score[m] @ torch.nn.functional.leaky_relu(layer.target(x[i])[part] + layer.source(x[j])[part], 0.2) for j in around])
+            want = torch.nn.functional.elu(sum(w * layer.value(x[j])[part] for w, j in zip(e.softmax(0), around)))
+            assert torch.allclose(got[i, part], want, atol=1e-6)
+
+
+@pytest.mark.parametrize("name", BASELINES)
+def test_model_output_and_gradient(name):
+    model = build(name)
+    out = model(*example())
+    assert out.shape == (2, 7, 3) and torch.isfinite(out).all()
+    out.square().sum().backward()
+    assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in model.parameters())
+
+
+@pytest.mark.parametrize("name", BASELINES)
+def test_inactive_stock_and_other_days_do_not_leak(name):
+    """Saham tidak aktif dan hari lain dalam batch tidak boleh mengubah prediksi; saham lain hanya boleh lewat model graph."""
+    model, (x, neighbors, active) = build(name), example()
+    base = model(x, neighbors, active)
+    z = x.clone()
+    z[:, :, -1] += 50
+    assert torch.allclose(model(z, neighbors, active)[:, :-1], base[:, :-1], atol=1e-5)
+    z = x.clone()
+    z[1] += 50
+    assert torch.allclose(model(z, neighbors, active)[0], base[0], atol=1e-5)
+    z = x.clone()
+    z[:, :, 0] += 5
+    changed = not torch.allclose(model(z, neighbors, active)[:, 1:-1], base[:, 1:-1], atol=1e-5)
+    assert changed == (name in GRAPH_MODELS)
+
+
+def test_dataset_windows_end_on_the_prediction_day(data):
+    t = data.days("train")[[0, 100]]
+    x, _, active = data.inputs(t)
+    assert torch.equal(x[:, -1], data.x[t]) and torch.equal(x[:, 0], data.x[t - CONFIG["lookback"] + 1])
+    r, c, _ = data.samples("train")
+    assert data.active.numpy()[r, c].all() and torch.isfinite(data.x).all()
+
+
+def test_dataset_holds_nothing_from_the_test_period(data):
+    start = np.load(OUT / "split_fold1.npz")["test"][0]
+    assert len(data.dates) == len(data.x) == len(data.y_raw) == start
+    assert CONFIG["development_fold"] == 1
+
+
+def test_validation_is_scored_on_raw_labels(data):
+    raw = np.load(OUT / "labels_raw.npz")["y"]
+    r, c, y = data.samples("val")
+    assert (raw[r, c] + 1 == y).all()
+    r, c, y = data.samples("train")
+    ok = np.isfinite(raw[r, c])
+    assert (raw[r, c][ok] + 1 != y[ok]).mean() > 0.05
+
+
+def test_focal_loss():
+    z, y, one = torch.tensor([[2.0, 0, 0], [0, 1, 0]]), torch.tensor([0, 2]), torch.ones(3)
+    assert torch.allclose(focal_loss(z, y, one, 0.0), torch.nn.functional.cross_entropy(z, y))
+    p = z.softmax(-1)[[0, 1], y]
+    w, u = torch.tensor([1.0, 1, 3]), torch.tensor([1.0, 0.5])
+    want = -(w[y] * u * (1 - p) ** 2 * p.log()).sum() / 1.5
+    assert torch.allclose(focal_loss(z, y, w, 2.0, u), want)
+
+
+def test_metrics_by_hand():
+    p = np.array([[.1, .2, .7], [.2, .2, .6], [.8, .1, .1], [.3, .4, .3]])
+    y = np.array([2, 0, 0, 2])
+    m = metrics(p, y)
+    assert m["entry_precision"] == 0.5 and m["false_entry_rate"] == 0.5 and m["entry_recall"] == 0.5 and m["accuracy"] == 0.5
+    assert np.isclose(m["mae"], (0.6 + 1.6 + 0.4 + 1.4) / 4)
+    s = metrics(p, y, tau=0.65)
+    assert s["coverage"] == 0.5 and s["entry_precision"] == 1 and s["entry_recall"] == 0.5
+    assert (decide(p, 0.65) == [2, -1, 0, -1]).all()
+
+
+def test_tau_respects_coverage_and_temperature_is_recovered():
+    rng = np.random.default_rng(0)
+    z = rng.normal(size=(20000, 3))
+    p = calibrated(z, 1.0)
+    y = (p.cumsum(1) < rng.random((len(p), 1))).sum(1)
+    assert abs(fit_temperature(3 * z, y) - 3) < 0.15
+    assert metrics(p, y, choose_tau(p, y, 0.3, 0.01))["coverage"] >= 0.3
+
+
+def test_saved_metrics_match_saved_predictions():
+    runs = sorted((ROOT / "results/runs").glob("*/metrics.json"))
+    if not runs:
+        pytest.skip("belum ada run")
+    registry = pd.read_csv(ROOT / "results/RESULTS_REGISTRY.csv")
+    assert set(registry.run_id) == {r.parent.name for r in runs}
+    for path in runs:
+        q, saved = pd.read_parquet(path.parent / "preds_val.parquet"), json.loads(path.read_text())
+        p, y = q[["p_lower", "p_vertical", "p_upper"]].to_numpy(), q.y_raw.to_numpy() + 1
+        for key, tau in (("no_abstention", 0.0), ("selective", saved["tau"])):
+            for k, v in metrics(p, y, tau).items():
+                assert np.isclose(v, saved[key][k], atol=1e-9, equal_nan=True), (path, k)
