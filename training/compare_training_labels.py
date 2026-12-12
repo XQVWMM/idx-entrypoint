@@ -14,7 +14,7 @@ MODELS = ("lightgbm", "lstm", "transformer", "tft", "gat_lstm", "master", "stgat
 
 
 def main():
-    registry = pd.read_csv(REGISTRY).query("tuned").replace({"model": {"stgat_raw_labels": "stgat"}})
+    registry = pd.read_csv(REGISTRY).query("hyperparameters == 'denoised'").replace({"model": {"stgat_raw_labels": "stgat"}})
     registry = registry[registry.model.isin(MODELS)]
     rng, weights, point, boot = np.random.default_rng(0), {}, {}, {}
     for key, runs in registry.groupby(["model", "fold", "train_labels"], sort=False):

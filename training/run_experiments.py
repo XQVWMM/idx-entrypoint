@@ -1,6 +1,6 @@
 """Latih model dan nilai di validasi fold pengembangan.
 
-python -m training.run_experiments --models all --seeds 5 --tuned [--folds fold1 inner1] [--labels denoised raw]
+python -m training.run_experiments --models stgat lstm --seeds 5 --folds fold1 inner1 --labels raw --hyperparameters raw
 Hanya fold 1 dan inner1 yang dipakai: validasi fold berikutnya beririsan dengan periode test fold sebelumnya.
 """
 import argparse
@@ -29,6 +29,7 @@ REGISTRY = RESULTS / "RESULTS_REGISTRY.csv"
 CONFIG = yaml.safe_load((ROOT / "configs/training.yaml").read_text(encoding="utf8"))
 TUNED = ROOT / "configs/tuned_models.yaml"
 NEURAL = {**BASELINES, **STGAT}
+UNTUNED = {"class_prior", "random_guess", "lightgbm_shuffled_labels"}
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 
@@ -43,12 +44,15 @@ def with_parameters(config, chosen):
     return config
 
 
-def model_config(name, tuned):
-    """Ablation ST-GAT memakai hyperparameter model penuh, sehingga hanya satu komponen yang berbeda."""
-    if not tuned:
+def model_config(name, hyperparameters):
+    """`hyperparameters`: "default", atau label latih yang dipakai saat tuning.
+
+    Ablation ST-GAT memakai hyperparameter model penuh, sehingga hanya satu komponen yang berbeda.
+    """
+    if hyperparameters == "default" or name in UNTUNED:
         return CONFIG
-    chosen = yaml.safe_load(TUNED.read_text(encoding="utf8"))
-    return with_parameters(CONFIG, chosen.get("stgat" if name in STGAT else name, {}))
+    chosen = yaml.safe_load(TUNED.read_text(encoding="utf8"))[hyperparameters]
+    return with_parameters(CONFIG, chosen["stgat" if name in STGAT else name])
 
 
 def load_data(name, config, fold, train_labels="denoised"):
@@ -70,7 +74,7 @@ def git_state():
     return run("rev-parse", "HEAD") + (" (ada perubahan yang belum di-commit)" if run("status", "--porcelain", "--", "configs", "models", "preprocess", "training") else "")
 
 
-def run(name, seed, data, config, tuned, fold, train_labels):
+def run(name, seed, data, config, hyperparameters, fold, train_labels):
     started = time.time()
     logits, log = train_and_predict(name, seed, data, config)
     r, c, y = data.samples("val")
@@ -83,12 +87,12 @@ def run(name, seed, data, config, tuned, fold, train_labels):
     result = dict(split="val", temperature=temperature, tau=tau, no_abstention=metrics(p, y), selective=metrics(p, y, tau))
     pd.DataFrame(dict(date=data.dates[r], ticker=data.tickers[c], y_raw=y - 1, p_lower=p[:, 0], p_vertical=p[:, 1], p_upper=p[:, 2])).to_parquet(folder / "preds_val.parquet", index=False)
     (folder / "metrics.json").write_text(json.dumps(result, indent=1), newline="\n")
-    (folder / "config.yaml").write_text(yaml.safe_dump(dict(model_name=name, seed=seed, tuned=tuned, fold=fold, train_labels=train_labels, **config), sort_keys=False), newline="\n")
+    (folder / "config.yaml").write_text(yaml.safe_dump(dict(model_name=name, seed=seed, hyperparameters=hyperparameters, fold=fold, train_labels=train_labels, **config), sort_keys=False), newline="\n")
     (folder / "git_commit.txt").write_text(git_state() + "\n", newline="\n")
     pd.DataFrame(log, columns=["epoch", "train_loss", "val_loss"]).to_csv(folder / "train_log.csv", index=False, lineterminator="\n")
     row = dict(run_id=run_id, model=name, fold=fold, seed=seed, split="val", seconds=round(time.time() - started, 1),
                epochs=len(log), temperature=temperature, tau=tau, **result["no_abstention"],
-               **{f"selective_{k}": result["selective"][k] for k in ("coverage", "macro_f1", "entry_precision", "entry_signals", "false_entry_rate")}, tuned=tuned, train_labels=train_labels)
+               **{f"selective_{k}": result["selective"][k] for k in ("coverage", "macro_f1", "entry_precision", "entry_signals", "false_entry_rate")}, hyperparameters=hyperparameters, train_labels=train_labels)
     pd.DataFrame([row]).to_csv(REGISTRY, mode="a", header=not REGISTRY.exists(), index=False, lineterminator="\n", float_format="%.6f")
     return row
 
@@ -98,18 +102,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--models", nargs="+", default=["all"], choices=["all", *every])
     ap.add_argument("--seeds", type=int, default=1)
-    ap.add_argument("--tuned", action="store_true", help="pakai configs/tuned_models.yaml")
+    ap.add_argument("--hyperparameters", default="default", help="default, atau label latih di configs/tuned_models.yaml")
     ap.add_argument("--folds", nargs="+", default=[f"fold{CONFIG['development_fold']}"], choices=["fold1", "inner1"])
     ap.add_argument("--labels", nargs="+", default=["denoised"])
     a = ap.parse_args()
     rows = []
     for name in every if "all" in a.models else a.models:
-        config = model_config(name, a.tuned)
+        config = model_config(name, a.hyperparameters)
         for fold, labels in itertools.product(a.folds, a.labels):
             data = load_data(name, config, fold, labels)
             labels = DATA_VARIANT.get(name, {}).get("train_labels", labels)
             for seed in range(a.seeds):
-                rows.append(run(name, seed, data, config, a.tuned, fold, labels))
+                rows.append(run(name, seed, data, config, a.hyperparameters, fold, labels))
                 print({k: rows[-1][k] for k in ("model", "fold", "train_labels", "seed", "seconds", "epochs", "macro_f1", "entry_precision", "mse")}, flush=True)
     table = pd.DataFrame(rows).groupby(["model", "fold", "train_labels"], sort=False)[["macro_f1", "entry_precision", "entry_recall", "entry_pr_auc", "auc_ovr", "mse", "mae", "selective_entry_precision"]].agg(["mean", "std"])
     print(table.round(4).to_string())

@@ -1,13 +1,17 @@
-"""Optuna TPE dengan jumlah percobaan sama untuk tiap model: python -m training.tune_hyperparameters --models all.
+"""Tuning tiap model untuk tiap label latih: python -m training.tune_hyperparameters --models all --labels raw lag_corrected.
 
-Skor = rata-rata macro-F1 tanpa abstain pada dua fold dalam (validasi inner1 dan fold 1), label raw, tanpa pruning.
-Semua percobaan ditulis ke results/tuning/<model>_trials.csv; nilai terbaik ke configs/tuned_models.yaml.
+Skor = rata-rata macro-F1 tanpa abstain pada dua fold dalam (validasi inner1 dan fold 1), label raw.
+1. Optuna TPE, jumlah percobaan sama untuk tiap model, satu seed, tanpa pruning -> results/tuning/<label>/<model>_trials.csv.
+2. Kandidat teratas dilatih lagi dengan seed baru -> <model>_finalists.csv. Rata-rata tertinggi masuk configs/tuned_models.yaml.
+Model yang sudah punya berkas finalis dilewati, jadi perintah yang sama dipakai untuk melanjutkan.
 """
 import argparse
 import functools
+import itertools
 import time
 
 import optuna
+import pandas as pd
 import torch
 import yaml
 from optuna.trial import TrialState
@@ -39,23 +43,42 @@ def suggest(trial, name):
     return chosen
 
 
-def objective(trial, name):
-    config = with_parameters(CONFIG, suggest(trial, name))
-    scores = []
+def evaluate(name, labels, chosen, seed):
+    """Metrik validasi dan jumlah epoch di tiap fold dalam."""
+    config, result = with_parameters(CONFIG, chosen), {}
     for fold in INNER_FOLDS:
-        data = cached_data(name, config["lookback"], config["model"]["neighbors"], fold)
-        logits, log = train_and_predict(name, 0, data, config)
+        data = cached_data(name, labels, config["lookback"], config["model"]["neighbors"], fold)
+        logits, log = train_and_predict(name, seed, data, config)
         m = metrics(calibrated(logits, 1.0), data.samples("val")[2])
-        scores.append(m["macro_f1"])
-        for k in ("macro_f1", "entry_precision", "auc_ovr"):
-            trial.set_user_attr(f"{fold}_{k}", m[k])
-        trial.set_user_attr(f"{fold}_epochs", len(log))
-    return sum(scores) / len(scores)
+        result.update({f"{fold}_{k}": m[k] for k in ("macro_f1", "entry_precision", "auc_ovr")}, **{f"{fold}_epochs": len(log)})
+    return result
+
+
+def score(result):
+    return sum(result[f"{fold}_macro_f1"] for fold in INNER_FOLDS) / len(INNER_FOLDS)
+
+
+def objective(trial, name, labels):
+    result = evaluate(name, labels, suggest(trial, name), seed=0)
+    for key, value in result.items():
+        trial.set_user_attr(key, value)
+    return score(result)
 
 
 @functools.lru_cache(maxsize=6)
-def cached_data(name, lookback, neighbors, fold):
-    return load_data(name, dict(lookback=lookback, model=dict(neighbors=neighbors)), fold)
+def cached_data(name, labels, lookback, neighbors, fold):
+    return load_data(name, dict(lookback=lookback, model=dict(neighbors=neighbors)), fold, labels)
+
+
+def run_finalists(study, name, labels):
+    """Skor kandidat teratas pada seed yang belum dipakai, agar pilihan tidak ditentukan keberuntungan satu seed."""
+    top = sorted(study.get_trials(states=(TrialState.COMPLETE,)), key=lambda t: t.value, reverse=True)[:CONFIG["tuning"]["finalists"]]
+    rows = []
+    for t in top:
+        for seed in CONFIG["tuning"]["finalist_seeds"]:
+            result = evaluate(name, labels, t.params, seed)
+            rows.append(dict(trial=t.number, trial_score=t.value, seed=seed, score=score(result), **result))
+    return pd.DataFrame(rows)
 
 
 def open_study(name, folder):
@@ -72,22 +95,29 @@ def open_study(name, folder):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--models", nargs="+", default=["all"], choices=["all", *MODELS])
+    ap.add_argument("--labels", nargs="+", required=True)
     ap.add_argument("--trials", type=int, default=CONFIG["tuning"]["trials"])
     a = ap.parse_args()
-    folder = RESULTS / "tuning"
-    folder.mkdir(parents=True, exist_ok=True)
     optuna.logging.set_verbosity(optuna.logging.WARNING)
-    for name in MODELS if "all" in a.models else a.models:
+    for labels, name in itertools.product(a.labels, MODELS if "all" in a.models else a.models):
+        folder = RESULTS / "tuning" / labels
+        folder.mkdir(parents=True, exist_ok=True)
+        if (folder / f"{name}_finalists.csv").exists():
+            continue
         started = time.time()
         study, done = open_study(name, folder)
-        study.optimize(lambda t: objective(t, name), n_trials=max(a.trials - done, 0), catch=(RuntimeError,))
+        study.optimize(lambda t: objective(t, name, labels), n_trials=max(a.trials - done, 0), catch=(RuntimeError,))
         study.trials_dataframe(attrs=("number", "value", "state", "duration", "params", "user_attrs")).to_csv(folder / f"{name}_trials.csv", index=False, float_format="%.6g", lineterminator="\n")
-        tuned = yaml.safe_load(TUNED.read_text(encoding="utf8")) if TUNED.exists() else {}
-        tuned[name] = study.best_params
+        table = run_finalists(study, name, labels)
+        mean = table.groupby("trial").score.mean()
+        best = study.trials[int(mean.idxmax())].params
+        tuned = yaml.safe_load(TUNED.read_text(encoding="utf8"))
+        tuned.setdefault(labels, {})[name] = best
         TUNED.write_text(yaml.safe_dump(tuned), encoding="utf8", newline="\n")
+        table.to_csv(folder / f"{name}_finalists.csv", index=False, float_format="%.6g", lineterminator="\n")
         cached_data.cache_clear()
         torch.cuda.empty_cache()
-        print(name, f"{len(study.trials)} percobaan, {(time.time() - started) / 60:.1f} menit, terbaik {study.best_value:.4f}", study.best_params, flush=True)
+        print(labels, name, f"{len(study.trials)} percobaan, {(time.time() - started) / 60:.1f} menit, skor satu seed {study.best_value:.4f}, finalis terpilih {mean.max():.4f}", best, flush=True)
 
 
 if __name__ == "__main__":

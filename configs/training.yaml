@@ -28,3 +28,5 @@ lightgbm:
   early_stopping: 50
 tuning:
   trials: 50
+  finalists: 5
+  finalist_seeds: [101, 102, 103]

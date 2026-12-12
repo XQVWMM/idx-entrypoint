@@ -9,4 +9,4 @@ data/**/*.parquet
 data/**/*.npz
 results/**/*.parquet
 audit/
-results/tuning/*.db
+results/tuning/**/*.db

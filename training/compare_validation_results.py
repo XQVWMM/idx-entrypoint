@@ -39,7 +39,7 @@ def block_weights(days, draws, rng):
 
 def main():
     registry = pd.read_csv(REGISTRY)
-    registry = registry[registry.tuned & (registry.fold == "fold1") & ((registry.train_labels == "denoised") | (registry.model == "stgat_raw_labels")) & ~registry.model.isin(["class_prior", "lightgbm_shuffled_labels"])]
+    registry = registry[(registry.hyperparameters == "denoised") & (registry.fold == "fold1") & ((registry.train_labels == "denoised") | (registry.model == "stgat_raw_labels")) & ~registry.model.isin(["class_prior", "lightgbm_shuffled_labels"])]
     rng = np.random.default_rng(0)
     weights, point, boot = None, {}, {}
     for model, runs in registry.groupby("model", sort=False):
