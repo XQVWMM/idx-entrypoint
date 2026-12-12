@@ -1,0 +1,41 @@
+# Sumber kebenaran eksperimen. status: thesis = tertulis di naskah | user = dipilih user | approved = usulan Executor, disetujui user 2026-12-12
+title: "Spatio-Temporal Graph Attention Networks with Denoised Triple-Barrier Labeling for Precision Entry-Point Classification on the Indonesia Stock Exchange"
+rq:   # ringkas; kalimat lengkap di Bab I naskah
+  RQ1: "Denoised vs raw Triple-Barrier labels: macro-F1, entry precision, MAE/MSE pada label evaluasi raw"
+  RQ2: "ST-GAT vs encoder temporal tanpa graf yang identik, uji Diebold-Mariano"
+  RQ3: "Selective precision dan coverage kelas entry terhadap ambang tau"
+  RQ4: "Sensitivitas terhadap hyperparameter dan seed"
+data:
+  start: "2021-01-04"          # user
+  end: "2026-12-11"            # user
+  universe: "IDX80 point-in-time"   # user
+  dividend_adjusted: true      # approved: dividen tunai masuk harga disesuaikan agar hari ex-date tidak menyentuh barrier bawah palsu
+  l_min: 120                   # approved ([L_min] di Bab 3.1), hari diperdagangkan
+  min_median_value: 1000000000      # approved ([liquidity threshold]), rupiah, median 60 hari
+features:
+  count: 30                    # thesis, Tabel 3.1
+  clip_sd: 5                   # thesis
+label:
+  horizon: 10                  # thesis, Bab 3.6
+  k_up: 2.0                    # user
+  k_dn: 2.0                    # user
+  vol_lambda: 0.94             # approved (lambda Bab 3.2); setara EWM span 32,3
+  touch: close                 # thesis, pers. (4): P = harga penutupan disesuaikan -> tie dalam satu bar tidak mungkin terjadi
+  path_gap_rule: "label kosong bila ada hari tanpa perdagangan sebelum sentuhan pertama"   # approved
+denoiser:                      # arsitektur dan rugi: thesis pers. (2); angka di bawah: approved
+  window_q: 20
+  hidden: 64
+  latent: 8
+  mask_prob: 0.2
+  noise_eta: 0.2
+  epochs: 30
+  batch: 1024
+  lr: 0.001
+  seed: 0
+split:
+  train: 504                   # user
+  val: 126                     # user
+  test: 126                    # user
+  embargo: 10                  # user
+  folds: 6                     # akibat dari periode dan ukuran window; jendela ditambatkan ke akhir data
+  embargo_side: "akhir window sebelumnya"   # approved: membuang H+e hari terakhir train dan val, supaya tiap hari test tetap diprediksi tepat sekali
