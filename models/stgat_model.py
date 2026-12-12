@@ -43,5 +43,5 @@ class STGATClassifier(nn.Module):
 
 
 STGAT = dict(stgat=STGATClassifier, stgat_raw_labels=STGATClassifier, stgat_no_graph=partial(STGATClassifier, graph=False),
-             stgat_no_gating=partial(STGATClassifier, gating=False), stgat_static_graph=STGATClassifier)
-DATA_VARIANT = dict(stgat_raw_labels=dict(train_labels="raw"), stgat_static_graph=dict(static_graph=True))
+             stgat_no_gating=partial(STGATClassifier, gating=False), stgat_static_graph=STGATClassifier, stgat_basic_features=STGATClassifier)
+DATA_VARIANT = dict(stgat_raw_labels=dict(train_labels="raw"), stgat_static_graph=dict(static_graph=True), stgat_basic_features=dict(feature_set="basic"))

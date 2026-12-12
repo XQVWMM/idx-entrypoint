@@ -15,10 +15,10 @@ BLOCK = 10
 DRAWS = 5000
 
 
-def daily_counts(p, y, day, tau):
+def daily_counts(p, y, day, tau=0.0, pred=None):
     """Jumlah [hari, label, prediksi]; kolom prediksi terakhir = abstain."""
     out = np.zeros((day.max() + 1, 3, 4))
-    np.add.at(out, (day, y, decide(p, tau)), 1)
+    np.add.at(out, (day, y, decide(p, tau) if pred is None else pred), 1)
     return out
 
 

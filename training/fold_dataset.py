@@ -2,18 +2,22 @@
 import numpy as np
 import torch
 
-from preprocess.config import OUT
+from preprocess.config import OUT, SPEC
 from preprocess.correlation_graph import top_neighbors
 from preprocess.walk_forward_split import standardize
+
+BASIC = SPEC["features"]["count"]
+FEATURE_SETS = dict(basic=slice(0, BASIC), extended=slice(BASIC, None))
 
 
 class FoldDataset:
     """`fold`: "fold1".."fold6", atau "inner1" untuk tuning. `train_labels`: "raw", "lag_corrected", "denoised", atau varian dari preprocess/denoiser_variants.py.
 
+    `feature_set`: "extended" = masukan model (preprocess/extended_features.py); "basic" = 30 fitur Tabel 3.1, untuk ablation.
     `splits`: ("train", "val") tidak memuat apa pun dari periode test; ("test",) hanya untuk evaluasi akhir.
     """
 
-    def __init__(self, fold, lookback, neighbors, device, train_labels="denoised", static_graph=False, splits=("train", "val")):
+    def __init__(self, fold, lookback, neighbors, device, train_labels="denoised", static_graph=False, splits=("train", "val"), feature_set="extended"):
         f, g, s = np.load(OUT / "features.npz"), np.load(OUT / "graph.npz"), np.load(OUT / f"split_{fold}.npz")
         raw = np.load(OUT / "labels_raw.npz")
         train = raw if train_labels == "raw" else np.load(OUT / f"labels_{train_labels}_{fold}.npz")
@@ -29,8 +33,9 @@ class FoldDataset:
             position = np.full(len(f["tickers"]) + 1, -1)
             position[used] = np.arange(len(used))
             peers = position[cut(g["neighbors"])[:, :, :neighbors].astype("int64")]
-        self.dates, self.tickers, self.lookback, self.device = f["dates"][:end], f["tickers"][used], lookback, device
-        self.X, self.eligible = standardize(cut(f["X"]), s["mu"], s["sd"]), active
+        self.dates, self.tickers, self.lookback, self.device, self.feature_set = f["dates"][:end], f["tickers"][used], lookback, device, feature_set
+        columns = FEATURE_SETS[feature_set]
+        self.X, self.eligible = standardize(cut(f["X"])[..., columns], s["mu"][columns], s["sd"][columns]), active
         self.y_train, self.y_raw = cut(train["y"]), cut(raw["y"])
         self.uniqueness = np.nan_to_num(cut(train["uniqueness"]))
         put = lambda a: torch.as_tensor(a, device=device)

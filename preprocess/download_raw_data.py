@@ -16,6 +16,12 @@ IDX_COMMIT = "bc0ac7712ce5e46f1067349e13ab9f338883c6c4"
 IDX_URL = f"https://codeload.github.com/wildangunawan/Dataset-Saham-IDX/zip/{IDX_COMMIT}"
 IDX_ZIP = RAW / "idx_github/Dataset-Saham-IDX.zip"
 IDX_SHA = "bf356dcffc3bcd9aef326029beb7dd8ee240be9577f43c8abdb098ec6a38bf61"
+# Lanjutan arsip yang sama sampai 2026-05-08; hanya dipakai untuk fitur aliran dana.
+FLOW_COMMIT = "ad3fba81abb236966b944bffde67c6c5ced8395b"
+FLOW_URL = f"https://codeload.github.com/KAnggara75/Dataset-Saham-IDX/zip/{FLOW_COMMIT}"
+FLOW_ZIP = RAW / "idx_github/Dataset-Saham-IDX-2026-05.zip"
+FLOW_SHA = "30aa83161a912ed5a6bcd8c0e96ef15f230f8349702b16dbc85619bc6d8b49eb"
+ARCHIVES = [(IDX_ZIP, IDX_URL, IDX_SHA), (FLOW_ZIP, FLOW_URL, FLOW_SHA)]
 
 
 def tickers():
@@ -31,18 +37,19 @@ def sha256(p):
 
 
 def download_idx():
-    if not IDX_ZIP.exists():
-        IDX_ZIP.parent.mkdir(parents=True, exist_ok=True)
-        r = requests.get(IDX_URL, timeout=600)
-        r.raise_for_status()
-        IDX_ZIP.write_bytes(r.content)
-    if sha256(IDX_ZIP) != IDX_SHA:
-        raise RuntimeError("Arsip BEI berbeda dari yang dipakai di tesis (hash tidak cocok)")
+    for path, url, digest in ARCHIVES:
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            r = requests.get(url, timeout=600)
+            r.raise_for_status()
+            path.write_bytes(r.content)
+        if sha256(path) != digest:
+            raise RuntimeError(f"{path.name} berbeda dari yang dipakai di tesis (hash tidak cocok)")
 
 
-def idx_prices(t):
-    """Harga resmi BEI satu saham, dibaca langsung dari arsip yang hash-nya diperiksa. None bila tidak ada."""
-    with zipfile.ZipFile(IDX_ZIP) as z:
+def idx_prices(t, archive=IDX_ZIP):
+    """Data resmi BEI satu saham, dibaca langsung dari arsip yang hash-nya diperiksa. None bila tidak ada."""
+    with zipfile.ZipFile(archive) as z:
         name = [n for n in z.namelist() if n.endswith(f"/Saham/Semua/{t}.csv")]
         if not name:
             return None
@@ -82,8 +89,9 @@ def manifest():
     for p in sorted(YAHOO.glob("*.json")):
         res = json.loads(p.read_text())["chart"]["result"][0]
         rows.append((p, "https://query1.finance.yahoo.com/v8/finance/chart/" + res["meta"]["symbol"], len(res["timestamp"]), res["meta"]["symbol"]))
-    n = [i for i in zipfile.ZipFile(IDX_ZIP).namelist() if "/Saham/Semua/" in i and i.endswith(".csv")]
-    rows.append((IDX_ZIP, IDX_URL, "", f"{len(n)} saham"))
+    for archive, url, _ in ARCHIVES:
+        n = [i for i in zipfile.ZipFile(archive).namelist() if "/Saham/Semua/" in i and i.endswith(".csv")]
+        rows.append((archive, url, "", f"{len(n)} saham"))
     ev = RAW / "index/idx80_events.json"
     rows.append((ev, "disalin manual dari artikel; URL per peristiwa di dalam file", len(json.loads(ev.read_text(encoding='utf8'))["events"]), "IDX80"))
     new = pd.DataFrame([dict(file=p.relative_to(ROOT).as_posix(), sumber=u, tanggal_unduh=dt.date.today().isoformat(), baris=k, ticker=t, sha256=sha256(p))

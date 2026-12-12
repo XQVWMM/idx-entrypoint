@@ -2,7 +2,7 @@
  {
   "fold": 1,
   "train": [
-   "2021-03-12",
+   "2021-01-04",
    "2023-02-23"
   ],
   "val": [
@@ -13,12 +13,12 @@
    "2023-10-12",
    "2024-04-25"
   ],
-  "label_train_berubah_oleh_denoiser": 0.1795
+  "label_train_berubah_oleh_denoiser": 0.1787
  },
  {
   "fold": 2,
   "train": [
-   "2021-09-17",
+   "2021-01-04",
    "2023-09-12"
   ],
   "val": [
@@ -29,12 +29,12 @@
    "2024-04-26",
    "2024-10-30"
   ],
-  "label_train_berubah_oleh_denoiser": 0.1784
+  "label_train_berubah_oleh_denoiser": 0.1664
  },
  {
   "fold": 3,
   "train": [
-   "2022-03-21",
+   "2021-03-12",
    "2024-03-19"
   ],
   "val": [
@@ -45,12 +45,12 @@
    "2024-10-31",
    "2025-05-21"
   ],
-  "label_train_berubah_oleh_denoiser": 0.1719
+  "label_train_berubah_oleh_denoiser": 0.1621
  },
  {
   "fold": 4,
   "train": [
-   "2022-09-28",
+   "2021-09-17",
    "2024-10-02"
   ],
   "val": [
@@ -61,12 +61,12 @@
    "2025-05-22",
    "2025-11-24"
   ],
-  "label_train_berubah_oleh_denoiser": 0.1758
+  "label_train_berubah_oleh_denoiser": 0.1703
  },
  {
   "fold": 5,
   "train": [
-   "2023-03-28",
+   "2022-03-21",
    "2025-04-17"
   ],
   "val": [
@@ -77,12 +77,12 @@
    "2025-11-25",
    "2026-06-15"
   ],
-  "label_train_berubah_oleh_denoiser": 0.1613
+  "label_train_berubah_oleh_denoiser": 0.1661
  },
  {
   "fold": 6,
   "train": [
-   "2023-10-12",
+   "2022-09-28",
    "2025-10-27"
   ],
   "val": [
@@ -93,6 +93,6 @@
    "2026-06-17",
    "2026-12-11"
   ],
-  "label_train_berubah_oleh_denoiser": 0.1781
+  "label_train_berubah_oleh_denoiser": 0.1662
  }
 ]

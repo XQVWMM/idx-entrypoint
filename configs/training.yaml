@@ -7,7 +7,7 @@ optimizer:
   weight_decay: 0.0001
   batch_days: 8
   max_epochs: 60
-  patience: 10
+  patience: 5
   grad_clip: 1.0
 model:
   hidden: 64
@@ -17,6 +17,7 @@ model:
   neighbors: 5
 selective:
   target_coverage: 0.2
+  daily_share: 0.1
 lightgbm:
   learning_rate: 0.03
   num_leaves: 31

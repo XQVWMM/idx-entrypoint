@@ -5,6 +5,7 @@ data:
   min_median_value: 1000000000
 features:
   count: 30
+  extended_count: 70
   clip_sd: 5
 label:
   horizon: 10
@@ -26,7 +27,8 @@ graph:
   min_overlap: 0.5
   max_neighbors: 10
 split:
-  train: 504
+  train: 756
+  min_train: 504
   val: 126
   test: 126
   embargo: 10

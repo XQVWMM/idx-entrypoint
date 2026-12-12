@@ -10,12 +10,12 @@ def folds(dates, s, horizon):
     """Indeks [awal, akhir) tiap window pada kalender penuh + batas sampel setelah purge (H) dan embargo (e)."""
     first = int(dates.searchsorted(pd.Timestamp(SPEC["data"]["start"])))
     end = int(dates.searchsorted(pd.Timestamp(SPEC["data"]["end"]), side="right"))
-    k = (end - first - s["train"] - s["val"]) // s["test"]
+    k = (end - first - s["min_train"] - s["val"]) // s["test"]
     cut, out = horizon + s["embargo"], []
     for i in range(k):
         te0 = end - (k - i) * s["test"]
         va0 = te0 - s["val"]
-        tr0 = va0 - s["train"]
+        tr0 = max(va0 - s["train"], first)
         out.append(dict(fold=i + 1, train=(tr0, va0 - cut), val=(va0, te0 - cut), test=(te0, te0 + s["test"]), train_span=(tr0, va0)))
     return out
 

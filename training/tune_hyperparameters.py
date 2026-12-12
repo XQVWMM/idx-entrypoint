@@ -1,6 +1,6 @@
 """Tuning tiap model untuk tiap label latih: python -m training.tune_hyperparameters --models all --labels raw lag_corrected.
 
-Skor = rata-rata macro-F1 tanpa abstain pada dua fold dalam (validasi inner1 dan fold 1), label raw.
+Skor = rata-rata korelasi peringkat harian antara harapan label dan label raw (IC) di dua fold dalam (validasi inner1 dan fold 1).
 1. Optuna TPE, jumlah percobaan sama untuk tiap model, satu seed, tanpa pruning -> results/tuning/<label>/<model>_trials.csv.
 2. Kandidat teratas dilatih lagi dengan seed baru -> <model>_finalists.csv. Rata-rata tertinggi masuk configs/tuned_models.yaml.
 Model yang sudah punya berkas finalis dilewati, jadi perintah yang sama dipakai untuk melanjutkan.
@@ -17,7 +17,7 @@ import yaml
 from optuna.trial import TrialState
 
 from training.run_experiments import CONFIG, RESULTS, TUNED, load_data, train, with_parameters
-from training.selective_metrics import metrics, calibrated
+from training.selective_metrics import best_of_day, calibrated, daily_ic, metrics
 
 INNER_FOLDS = ("inner1", "fold1")
 MODELS = ("lightgbm", "lstm", "transformer", "tft", "gat_lstm", "master", "stgat")
@@ -49,13 +49,15 @@ def evaluate(name, labels, chosen, seed):
     for fold in INNER_FOLDS:
         data = cached_data(name, labels, config["lookback"], config["model"]["neighbors"], fold)
         predictor, log = train(name, seed, data, config)
-        m = metrics(calibrated(predictor(data, "val"), 1.0), data.samples("val")[2])
-        result.update({f"{fold}_{k}": m[k] for k in ("macro_f1", "entry_precision", "auc_ovr")}, **{f"{fold}_epochs": len(log)})
+        p, (day, _, y) = calibrated(predictor(data, "val"), 1.0), data.samples("val")
+        best = best_of_day(p, day, config["selective"]["daily_share"])
+        m = metrics(p, y) | dict(ic=daily_ic(p, y, day).mean(), daily_best=metrics(p, y, pred=best)["entry_precision"], epochs=len(log))
+        result.update({f"{fold}_{k}": m[k] for k in ("ic", "daily_best", "macro_f1", "auc_ovr", "epochs")})
     return result
 
 
 def score(result):
-    return sum(result[f"{fold}_macro_f1"] for fold in INNER_FOLDS) / len(INNER_FOLDS)
+    return sum(result[f"{fold}_ic"] for fold in INNER_FOLDS) / len(INNER_FOLDS)
 
 
 def objective(trial, name, labels):

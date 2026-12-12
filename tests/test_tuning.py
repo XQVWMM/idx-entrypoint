@@ -25,7 +25,7 @@ def test_choice_follows_the_new_seeds_not_the_first_score(tmp_path, monkeypatch)
 
     def evaluate(name, labels, chosen, seed):
         asked.append((chosen["x"], seed))
-        return {f"{fold}_macro_f1": 0.3 if chosen["x"] == 1 else 0.4 for fold in tuning.INNER_FOLDS}
+        return {f"{fold}_ic": 0.3 if chosen["x"] == 1 else 0.4 for fold in tuning.INNER_FOLDS}
 
     monkeypatch.setattr(tuning, "evaluate", evaluate)
     study, _ = open_study("lstm", tmp_path)

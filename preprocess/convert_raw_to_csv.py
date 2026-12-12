@@ -5,7 +5,7 @@ import zipfile
 import pandas as pd
 
 from preprocess.config import RAW, ROOT
-from preprocess.download_raw_data import IDX_ZIP, tickers
+from preprocess.download_raw_data import FLOW_ZIP, IDX_ZIP, tickers
 
 CSV = ROOT / "data/csv"
 
@@ -25,8 +25,8 @@ def yahoo_table(path):
 
 
 def main():
-    (CSV / "yahoo").mkdir(parents=True, exist_ok=True)
-    (CSV / "idx").mkdir(parents=True, exist_ok=True)
+    for folder in ("yahoo", "idx", "idx_2025_2026"):
+        (CSV / folder).mkdir(parents=True, exist_ok=True)
     for path in sorted((RAW / "yahoo").glob("*.json")):
         yahoo_table(path).to_csv(CSV / f"yahoo/{path.name.split('.')[0]}.csv", lineterminator="\n")
     with zipfile.ZipFile(IDX_ZIP) as archive:
@@ -35,6 +35,13 @@ def main():
             name = f"{ticker}.csv"
             if name in members:
                 (CSV / "idx" / name).write_bytes(archive.read(members[name]))
+    with zipfile.ZipFile(FLOW_ZIP) as archive:  # baris sampai 2025-02-21 sudah ada di folder idx
+        wanted = {f"/Saham/Semua/{ticker}.csv" for ticker in tickers()}
+        for member in archive.namelist():
+            name = member.rsplit("/", 1)[-1]
+            if f"/Saham/Semua/{name}" in wanted and member.endswith(f"/Saham/Semua/{name}"):
+                table = pd.read_csv(archive.open(member), dtype=str)
+                table[table.date > "2025-02-22"].to_csv(CSV / "idx_2025_2026" / name, index=False, lineterminator="\n")
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 import torch
 import yaml
+from scipy.stats import spearmanr
 
 from models.attention_layers import GraphAttention
 from models.baseline_models import BASELINES
@@ -12,7 +13,7 @@ from models.stgat_model import STGAT
 from preprocess.config import OUT, ROOT
 from training.focal_loss import focal_loss
 from training.fold_dataset import FoldDataset
-from training.selective_metrics import calibrated, choose_tau, decide, fit_temperature, metrics
+from training.selective_metrics import best_of_day, calibrated, choose_tau, daily_ic, decide, fit_temperature, metrics
 
 CONFIG = yaml.safe_load((ROOT / "configs/training.yaml").read_text(encoding="utf8"))
 MODELS = {**BASELINES, **STGAT}
@@ -153,6 +154,21 @@ def test_metrics_by_hand():
     assert (decide(p, 0.65) == [2, -1, 0, -1]).all()
 
 
+def test_best_of_day_by_hand():
+    """Hari 0: 2 dari 4 saham terbaik menurut p_naik - p_turun. Hari 1: semua sama, jadi tidak ada sinyal. Hari 2: seri, baris pertama didahulukan."""
+    p = np.array([[.1, .2, .7], [.2, .2, .6], [.8, .1, .1], [.3, .4, .3]] + [[.2, .3, .5]] * 4 + [[.2, .3, .5]] * 3 + [[.5, .3, .2]])
+    assert best_of_day(p, np.repeat([0, 1, 2], 4), 0.5).tolist() == [2, 2, -1, -1] + [-1] * 4 + [2, 2, -1, -1]
+    assert (best_of_day(p[:4], np.zeros(4, int), 0.1) == 2).sum() == 1
+
+
+def test_daily_ic_matches_spearman():
+    rng = np.random.default_rng(0)
+    p, y, day = rng.dirichlet([1, 1, 1], 90), rng.integers(0, 3, 90), np.repeat([3, 5, 9], 30)
+    want = [spearmanr((p[:, 2] - p[:, 0])[day == d], y[day == d]).statistic for d in (3, 5, 9)]
+    np.testing.assert_allclose(daily_ic(p, y, day), want)
+    assert daily_ic(np.full((30, 3), 1 / 3), y[:30], day[:30]).tolist() == [0]
+
+
 def test_tau_keeps_target_coverage_and_temperature_is_recovered():
     rng = np.random.default_rng(0)
     z = rng.normal(size=(20000, 3))
@@ -167,11 +183,14 @@ def test_saved_metrics_match_saved_predictions():
     runs = sorted((ROOT / "results/runs").glob("*/metrics.json"))
     if not runs:
         pytest.skip("belum ada run")
-    registry = pd.read_csv(ROOT / "results/RESULTS_REGISTRY.csv")
-    assert set(registry.run_id) == {r.parent.name for r in runs}
+    registry = pd.read_csv(ROOT / "results/RESULTS_REGISTRY.csv").set_index("run_id")
+    assert set(registry.index) == {r.parent.name for r in runs}
     for path in runs:
         q, saved = pd.read_parquet(path.parent / "preds_val.parquet"), json.loads(path.read_text())
         p, y = q[["p_lower", "p_vertical", "p_upper"]].to_numpy(), q.y_raw.to_numpy() + 1
         for key, tau in (("no_abstention", 0.0), ("selective", saved["tau"])):
             for k, v in metrics(p, y, tau).items():
                 assert np.isclose(v, saved[key][k], atol=1e-9, equal_nan=True), (path, k)
+        day, row = pd.factorize(q.date)[0], registry.loc[path.parent.name]
+        best = metrics(p, y, pred=best_of_day(p, day, CONFIG["selective"]["daily_share"]))
+        assert np.isclose(daily_ic(p, y, day).mean(), row.ic, atol=1e-6) and np.isclose(best["entry_precision"], row.daily_best_entry_precision, atol=1e-6), path

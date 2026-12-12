@@ -11,24 +11,29 @@ import pandas as pd
 
 from training.compare_validation_results import DRAWS, block_weights, daily_counts, scores
 from training.run_experiments import CONFIG, REGISTRY, RESULTS, UNTUNED
-from training.selective_metrics import choose_tau
+from training.selective_metrics import best_of_day, choose_tau, daily_ic
 
-METRICS = ("macro_f1", "entry_gap", "entry_gap_coverage20", "mse")
+METRICS = ("macro_f1", "entry_gap", "entry_gap_coverage20", "entry_gap_daily_best", "ic", "mse")
 SEEDS = 5
 
 
-def daily(p, y, day, tau=None):
-    """Jumlah per hari tanpa abstain, dengan abstain, dan kesalahan kuadrat. `tau` bawaan dipilih dari `p` sendiri (validasi)."""
-    error = np.bincount(day, ((p - np.eye(3)[y]) ** 2).sum(1))
-    tau = choose_tau(p, CONFIG["selective"]["target_coverage"]) if tau is None else tau
-    return daily_counts(p, y, day, 0.0), daily_counts(p, y, day, tau), error
+def daily(p, y, day, tau=None, best=None):
+    """Jumlah prediksi per hari untuk tiga aturan (tanpa abstain, coverage 20%, terbaik tiap hari), IC, dan kesalahan kuadrat.
+
+    Bila `tau` dan `best` kosong, keduanya dihitung dari `p` sendiri (validasi).
+    """
+    rules = CONFIG["selective"]
+    tau = choose_tau(p, rules["target_coverage"]) if tau is None else tau
+    best = best_of_day(p, day, rules["daily_share"]) if best is None else best
+    return daily_counts(p, y, day), daily_counts(p, y, day, tau), daily_counts(p, y, day, pred=best), daily_ic(p, y, day), np.bincount(day, ((p - np.eye(3)[y]) ** 2).sum(1))
 
 
 def measure(parts, weights):
     """METRICS untuk tiap baris bobot hari: [metrik, baris]."""
-    full, selective = (np.einsum("bd,dyc->byc", weights, counts) for counts in parts[:2])
+    *counts, ic, error = parts
+    full, selective, best = (np.einsum("bd,dyc->byc", weights, c) for c in counts)
     macro_f1, gap = scores(full)
-    return np.stack([macro_f1, gap, scores(selective)[1], weights @ parts[2] / full.sum((1, 2))])
+    return np.stack([macro_f1, gap, scores(selective)[1], scores(best)[1], weights @ ic / weights.sum(1), weights @ error / full.sum((1, 2))])
 
 
 def main():

@@ -9,6 +9,7 @@ from preprocess.config import OUT, PANEL, SPEC
 from preprocess.correlation_graph import dynamic_graph, static_correlation
 from preprocess import build_price_panel, compare_price_sources, convert_raw_to_csv, download_raw_data
 from preprocess.build_price_panel import band_widths
+from preprocess.extended_features import extended_features, load_flow
 from preprocess.price_autoencoder import denoise, lag_corrected_path
 from preprocess.technical_features import eligible, features
 from preprocess.triple_barrier_label import triple_barrier, uniqueness, wide
@@ -28,7 +29,8 @@ def arrays():
     grid = lambda s: s.to_numpy().reshape(len(dates), len(tickers))
     use = grid(eligible(panel, SPEC["data"]["l_min"], SPEC["data"]["min_median_value"]))
     use &= ((dates >= SPEC["data"]["start"]) & (dates <= SPEC["data"]["end"]))[:, None]
-    return dict(dates=dates, tickers=tickers, feat=feat, use=use, close=grid(panel.close), valid=grid(panel.valid), price=P.to_numpy(), sigma=grid(feat.ewma_vol), returns=grid(feat.ret_cc))
+    return dict(dates=dates, tickers=tickers, feat=feat, use=use, close=grid(panel.close), valid=grid(panel.valid), price=P.to_numpy(), high=grid(panel.high * panel.adj), low=grid(panel.low * panel.adj),
+                sigma=grid(feat.ewma_vol), returns=grid(feat.ret_cc))
 
 
 def label(a, price, path=None):
@@ -96,10 +98,11 @@ def stage_label():
 
 
 def stage_features():
-    a = arrays()
-    names = np.array(a["feat"].columns)
-    assert len(names) == SPEC["features"]["count"]
-    X = a["feat"].to_numpy("float32").reshape(*a["use"].shape, -1)
+    a, count = arrays(), SPEC["features"]
+    basic = {name: column.to_numpy().reshape(a["use"].shape) for name, column in a["feat"].items()}
+    extended = extended_features(basic, a["high"], a["low"], a["price"], load_flow(a["dates"], a["tickers"]), a["use"])
+    assert (len(basic), len(extended)) == (count["count"], count["extended_count"])
+    names, X = np.array([*basic, *extended]), np.stack([*basic.values(), *extended.values()], -1).astype("float32")
     OUT.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(OUT / "features.npz", X=X, eligible=a["use"], valid=a["valid"], price=a["price"], sigma=a["sigma"],
                         dates=a["dates"].values.astype("datetime64[D]"), tickers=a["tickers"].to_numpy(str), features=names.astype(str))
@@ -129,8 +132,8 @@ def stage_inner():
     y, t1 = label(a, smooth)
     y[end:] = np.nan
     np.savez_compressed(OUT / "labels_denoised_inner1.npz", y=y, t1=t1, uniqueness=uniqueness(y, t1))
-    names = np.array(a["feat"].columns)
-    mu, sd = scaler(a["feat"].to_numpy("float32").reshape(*a["use"].shape, -1), a["use"], (begin, val), names)
+    f = np.load(OUT / "features.npz")
+    mu, sd = scaler(f["X"], a["use"], (begin, val), f["features"])
     np.savez_compressed(OUT / "split_inner1.npz", mu=mu, sd=sd, train=(begin, val - cut), val=(val, end - cut), test=(end, end),
                         static_correlation=static_correlation(a["returns"], (begin, val), SPEC["graph"]["min_overlap"]))
     print("fold dalam: train", a["dates"][begin].date(), "-", a["dates"][val - cut - 1].date(), "| val", a["dates"][val].date(), "-", a["dates"][end - cut - 1].date())

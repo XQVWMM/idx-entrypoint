@@ -1,5 +1,6 @@
-"""Kalibrasi temperatur, ambang tau, dan metrik Bab 3.5 dan 4.3. Kelas 0/1/2 = -1/0/+1; ENTRY = 2, abstain = -1."""
+"""Kalibrasi temperatur, ambang tau, sinyal peringkat harian, dan metrik Bab 3.5 dan 4.3. Kelas 0/1/2 = -1/0/+1; ENTRY = 2, abstain = -1."""
 import numpy as np
+import pandas as pd
 from scipy.optimize import minimize_scalar
 from scipy.special import log_softmax, softmax
 from sklearn.metrics import average_precision_score, matthews_corrcoef, roc_auc_score
@@ -19,6 +20,24 @@ def calibrated(logits, temperature):
 def decide(p, tau=0.0):
     """Pers. (10): argmax bila peluang terbesar mencapai tau, selain itu abstain."""
     return np.where(p.max(1) >= tau, p.argmax(1), -1)
+
+
+def best_of_day(p, day, share):
+    """ENTRY untuk `share` saham terbaik tiap hari menurut harapan label (p_naik - p_turun), selain itu abstain.
+
+    Nilai sama: baris pertama didahulukan. Hari saat semua saham bernilai sama tidak memberi sinyal.
+    """
+    by_day = pd.Series(p[:, ENTRY] - p[:, 0]).groupby(np.asarray(day))
+    chosen = by_day.rank(ascending=False, method="first") <= np.ceil(share * by_day.transform("size"))
+    return np.where(chosen & (by_day.transform("nunique") > 1), ENTRY, -1)
+
+
+def daily_ic(p, y, day):
+    """Korelasi peringkat antara harapan label dan label untuk tiap hari (urut tanggal); 0 bila semua saham hari itu bernilai sama."""
+    table = pd.DataFrame(dict(score=p[:, ENTRY] - p[:, 0], label=y))
+    centered = table.groupby(day).rank().pipe(lambda r: r - r.groupby(day).transform("mean"))
+    total = lambda a, b: (centered[a] * centered[b]).groupby(day).sum()
+    return (total("score", "label") / np.sqrt(total("score", "score") * total("label", "label"))).fillna(0).to_numpy()
 
 
 def class_scores(y, pred):
@@ -42,8 +61,9 @@ def risk_coverage_area(p, y):
     return float((wrong.cumsum() / np.arange(1, len(y) + 1)).mean())
 
 
-def metrics(p, y, tau=0.0):
-    pred, onehot = decide(p, tau), np.eye(3)[y]
+def metrics(p, y, tau=0.0, pred=None):
+    """`pred`: keputusan siap pakai, misalnya dari best_of_day; bila kosong dipakai ambang tau."""
+    pred, onehot = decide(p, tau) if pred is None else pred, np.eye(3)[y]
     precision, recall, f1 = class_scores(y, pred)
     entry = pred == ENTRY
     return {
