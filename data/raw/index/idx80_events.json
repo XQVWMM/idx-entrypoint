@@ -1,0 +1,202 @@
+{
+ "_note": "Evaluasi IDX80, disalin dari artikel media yang mengutip pengumuman BEI (idx.co.id menolak akses otomatis). full = daftar 80 saham seperti tercetak di sumber; dipakai sebagai titik cek rantai.",
+ "events": [
+  {
+   "eff": "2021-02-01",
+   "in": "BEST DOID IPTV LPKR LPPF PPRE PSAB SSMS WIIM WSKT",
+   "out": "APLN BMTR CLEO ISAT KBLI MAIN MTDL PNBN SMSM WTON",
+   "src": [
+    "https://investasi.kontan.co.id/news/simak-saham-saham-penghuni-idx80-periode-februari-juli-2021"
+   ],
+   "full": "AALI BSDE INKP MNCN SSIA ACES BTPS INTP MYOR SSMS ADRO BULL IPTV PGAS TBIG AKRA CPIN ITMG PNLF TINS ANTM CTRA JPFA PPRE TKIM ASII DMAS JSMR PSAB TLKM BBCA DOID KAEF PTBA TOWR BBNI ELSA KLBF PTPP TPIA BBRI ERAA LINK PWON UNTR BBTN EXCL LPKR RALS UNVR BDMN GGRM LPPF SCMA WEGE BEST HMSP LSIP SIDO WIIM BJBR HOKI MAPI SMBR WIKA BJTM ICBP MDKA SMGR WOOD BMRI INCO MEDC SMRA WSBP BRIS INDF MIKA SRIL WSKT"
+  },
+  {
+   "eff": "2021-06-21",
+   "in": "BMTR",
+   "out": "SRIL",
+   "src": [
+    "https://www.idxchannel.com/market-news/gagal-lunasi-utang-sril-dicoret-dari-empat-penghitungan-indeks",
+    "https://www.cnbcindonesia.com/market/20210623104004-17-255272/imbas-gagal-bayar-utang-sritex-didepak-dari-4-indeks-saham"
+   ],
+   "caveat": "insidental; dibaca lewat ringkasan hasil pencarian"
+  },
+  {
+   "eff": "2021-08-02",
+   "in": "ADHI AMRT ASRI ASSA BFIN BRPT HRUM ISAT",
+   "out": "BDMN BULL PNLF PPRE PSAB SSMS WEGE WSBP",
+   "src": [
+    "https://investasi.kontan.co.id/news/simak-saham-saham-penghuni-idx80-periode-agustus-2021-januari-2022"
+   ],
+   "full": "AALI BJBR HMSP LPKR SMBR ACES BJTM HOKI LPPF SMGR ADHI BMRI HRUM LSIP SMRA ADRO BMTR ICBP MAPI SSIA AKRA BRIS INCO MDKA TBIG AMRT BRPT INDF MEDC TINS ANTM BSDE INKP MIKA TKIM ASII BTPS INTP MNCN TLKM ASRI CPIN IPTV MYOR TOWR ASSA CTRA ISAT PGAS TPIA BBCA DMAS ITMG PTBA UNTR BBNI DOID JPFA PTPP UNVR BBRI ELSA JSMR PWON WIIM BBTN ERAA KAEF RALS WIKA BEST EXCL KLBF SCMA WOOD BFIN GGRM LINK SIDO WSKT"
+  },
+  {
+   "eff": "2021-09-29",
+   "in": "BUKA",
+   "out": "LINK",
+   "src": [
+    "https://stocksetup.kontan.co.id/news/bei-evaluasi-fast-entry-bukalapak-buka-jadi-anggota-baru-lima-indeks-saham"
+   ],
+   "caveat": "fast entry; dibaca lewat ringkasan hasil pencarian"
+  },
+  {
+   "eff": "2022-02-02",
+   "in": "AGII DGNS DSNG EMTK ESSA HEAL SRTG TAPG WMUU",
+   "out": "ADHI BEST BRIS IPTV RALS SMBR SSIA WIIM WOOD",
+   "src": [
+    "https://investasi.kontan.co.id/news/simak-saham-saham-penghuni-idx80-periode-februari-juli-2022",
+    "https://mediaasuransinews.co.id/market/bei-depak-9-saham-dari-indeks-idx80/"
+   ],
+   "full": "AALI BJTM ESSA KAEF SIDO ACES BMRI EXCL KLBF SMGR ADRO BMTR GGRM LPKR SMRA AGII BRPT HEAL LPPF SRTG AKRA BSDE HMSP LSIP TAPG AMRT BTPS HOKI MAPI TBIG ANTM BUKA HRUM MDKA TINS ASII CPIN ICBP MEDC TKIM ASRI CTRA INCO MIKA TLKM ASSA DGNS INDF MNCN TOWR BBCA DMAS INKP MYOR TPIA BBNI DOID INTP PGAS UNTR BBRI DSNG ISAT PTBA UNVR BBTN ELSA ITMG PTPP WIKA BFIN EMTK JPFA PWON WMUU BJBR ERAA JSMR SCMA WSKT"
+  },
+  {
+   "eff": "2022-06-08",
+   "in": "GOTO",
+   "out": "HOKI",
+   "src": [
+    "https://www.cnbcindonesia.com/market/20220602085158-17-343594/goto-masuk-indeks-lq45-idx30-dan-idx80-mulai-8-juni"
+   ],
+   "caveat": "fast entry; dibaca lewat ringkasan hasil pencarian"
+  },
+  {
+   "eff": "2022-08-01",
+   "in": "ADHI ARTO AVIA BACA BRIS BRMS DMMX ENRG INDY MTEL SMDR",
+   "out": "ASRI BJBR BJTM BMTR DGNS DMAS ELSA KAEF LPKR MYOR WMUU",
+   "src": [
+    "https://www.fortuneidn.com/market/tanayastri/kocok-ulang-idx30-lq45-dan-idx80-ada-17-emiten-baru",
+    "https://www.bareksa.com/berita/reksa-dana/2022-07-27/bei-rombak-saham-penghuni-indeks-lq45-idx30-hingga-idx80-mi-lakukan-ini"
+   ]
+  },
+  {
+   "eff": "2023-02-01",
+   "in": "ADMR BMTR ELSA MPMX MYOR PNLF RMKE",
+   "out": "ADHI AGII BACA BTPS DMMX DSNG LPPF",
+   "src": [
+    "https://investasi.kontan.co.id/news/tujuh-saham-jadi-penghuni-baru-idx80-periode-februari-juli-2023"
+   ],
+   "full": "AALI BMRI GGRM LSIP SIDO ACES BMTR GOTO MAPI SMDR ADMR BRIS HEAL MDKA SMGR ADRO BRMS HMSP MEDC SMRA AKRA BRPT HRUM MIKA SRTG AMRT BSDE ICBP MNCN TAPG ANTM BUKA INCO MPMX TBIG ARTO CPIN INDF MTEL TINS ASII CTRA INDY MYOR TKIM ASSA DOID INKP PGAS TLKM AVIA ELSA INTP PNLF TOWR BBCA EMTK ISAT PTBA TPIA BBNI ENRG ITMG PTPP UNTR BBRI ERAA JPFA PWON UNVR BBTN ESSA JSMR RMKE WIKA BFIN EXCL KLBF SCMA WSKT"
+  },
+  {
+   "eff": "2023-08-01",
+   "in": "BTPS JKON OMED PNBN",
+   "out": "AALI LSIP TAPG WSKT",
+   "src": [
+    "https://investasi.kontan.co.id/news/empat-saham-jadi-penghuni-baru-idx80-periode-agustus-2023-januari-2024"
+   ],
+   "full": "ACES BMTR GGRM KLBF RMKE ADMR BRIS GOTO MAPI SCMA ADRO BRMS HEAL MDKA SIDO AKRA BRPT HMSP MEDC SMDR AMRT BSDE HRUM MIKA SMGR ANTM BTPS ICBP MNCN SMRA ARTO BUKA INCO MPMX SRTG ASII CPIN INDF MTEL TBIG ASSA CTRA INDY MYOR TINS AVIA DOID INKP OMED TKIM BBCA ELSA INTP PGAS TLKM BBNI EMTK ISAT PNBN TOWR BBRI ENRG ITMG PNLF TPIA BBTN ERAA JKON PTBA UNTR BFIN ESSA JPFA PTPP UNVR BMRI EXCL JSMR PWON WIKA"
+  },
+  {
+   "eff": "2024-02-01",
+   "in": "AUTO GJTL MAPA MBMA PGEO PTMP SMIL TRON WIFI",
+   "out": "AVIA DOID HMSP JKON OMED PNBN RMKE SMDR WIKA",
+   "src": [
+    "https://www.emitennews.com/news/rmke-avia-wika-doid-hingga-pnbn-terdepak-ini-8-konstituen-baru-indeks-idx80",
+    "https://www.fortuneidn.com/market/tanayastri/daftar-emiten-idx30-lq45-dan-idx80-per-februari-2024"
+   ],
+   "full": "ACES ADMR ADRO AKRA AMRT ANTM ARTO ASII ASSA AUTO BBCA BBNI BBRI BBTN BFIN BMRI BMTR BRIS BRMS BRPT BSDE BTPS BUKA CPIN CTRA ELSA EMTK ENRG ERAA ESSA EXCL GGRM GJTL GOTO HEAL HRUM ICBP INCO INDF INDY INKP INTP ISAT ITMG JPFA JSMR KLBF MAPA MAPI MBMA MDKA MEDC MIKA MNCN MPMX MTEL MYOR PGAS PGEO PNLF PTBA PTMP PTPP PWON SCMA SIDO SMGR SMIL SMRA SRTG TBIG TINS TKIM TLKM TOWR TPIA TRON UNTR UNVR WIFI"
+  },
+  {
+   "eff": "2024-05-02",
+   "in": "AMMN AVIA BNGA NCKL NISP PANI",
+   "out": "PTMP SMIL TINS TPIA TRON WIFI",
+   "src": [
+    "https://investasi.kontan.co.id/news/rebalancing-indeks-idx80-ini-6-saham-yang-masuk-dan-keluar-berlaku-2-mei-2024"
+   ],
+   "full": "ACES ADMR ADRO AKRA AMMN AMRT ANTM ARTO ASII ASSA AUTO AVIA BBCA BBNI BBRI BBTN BFIN BMRI BMTR BNGA BRIS BRMS BRPT BSDE BTPS BUKA CPIN CTRA ELSA EMTK ENRG ERAA ESSA EXCL GGRM GJTL GOTO HEAL HRUM ICBP INCO INDF INDY INKP INTP ISAT ITMG JPFA JSMR KLBF MAPA MAPI MBMA MDKA MEDC MIKA MNCN MPMX MTEL MYOR NCKL NISP PANI PGAS PGEO PNLF PTBA PTPP PWON SCMA SIDO SMGR SMRA SRTG TBIG TKIM TLKM TOWR UNTR UNVR"
+  },
+  {
+   "eff": "2024-08-01",
+   "in": "CMRY SILO",
+   "out": "ASSA PTPP",
+   "src": [
+    "https://investasi.kontan.co.id/news/cmry-dan-silo-masuk-intip-saham-saham-idx80-periode-agustus-oktober-2024"
+   ],
+   "full": "ACES ADMR ADRO AKRA AMMN AMRT ANTM ARTO ASII AUTO AVIA BBCA BBNI BBRI BBTN BFIN BMRI BMTR BNGA BRIS BRMS BRPT BSDE BTPS BUKA CMRY CPIN CTRA ELSA EMTK ENRG ERAA ESSA EXCL GGRM GJTL GOTO HEAL HRUM ICBP INCO INDF INDY INKP INTP ISAT ITMG JPFA JSMR KLBF MAPA MAPI MBMA MDKA MEDC MIKA MNCN MPMX MTEL MYOR NCKL NISP PANI PGAS PGEO PNLF PTBA PWON SCMA SIDO SILO SMGR SMRA SRTG TBIG TKIM TLKM TOWR UNTR UNVR"
+  },
+  {
+   "eff": "2024-11-01",
+   "in": "MIDI SMDR",
+   "out": "SILO TBIG",
+   "src": [
+    "https://pasardana.id/news/2024/10/28/bei-lakukan-evaluasi-indeks-cek-emiten-apa-saja-yang-masuk-dan-keluar"
+   ]
+  },
+  {
+   "eff": "2025-02-03",
+   "in": "LSIP SSIA TAPG",
+   "out": "BUKA MPMX SMDR",
+   "src": [
+    "https://investasi.kontan.co.id/news/tiga-saham-masuk-ke-indeks-idx80-mulai-3-februari-2025-ini-daftar-lengkapnya"
+   ],
+   "full": "ACES BRMS INDF NCKL ADMR BRPT INDY NISP ADRO BSDE INKP PANI AKRA BTPS INTP PGAS AMMN CMRY ISAT PGEO AMRT CPIN ITMG PNLF ANTM CTRA JPFA PTBA ARTO ELSA JSMR PWON ASII EMTK KLBF SCMA AUTO ENRG LSIP SIDO AVIA ERAA MAPA SMGR BBCA ESSA MAPI SMRA BBNI EXCL MBMA SRTG BBRI GGRM MDKA SSIA BBTN GJTL MEDC TAPG BFIN GOTO MIDI TKIM BMRI HEAL MIKA TLKM BMTR HRUM MNCN TOWR BNGA ICBP MTEL UNTR BRIS INCO MYOR UNVR"
+  },
+  {
+   "eff": "2025-05-02",
+   "in": "BUKA DSNG",
+   "out": "BMTR MIDI",
+   "src": [
+    "https://insight.kontan.co.id/news/dua-saham-masuk-ke-indeks-idx80-mulai-2-mei-2025-ini-daftar-lengkapnya"
+   ]
+  },
+  {
+   "eff": "2025-08-01",
+   "in": "AADI PTRO RAJA",
+   "out": "GGRM GJTL NISP",
+   "src": [
+    "https://market.bisnis.com/read/20250728/7/1896891/daftar-lengkap-hasil-rebalancing-indeks-lq45-idx30-idx80-efektif-1-agustus"
+   ],
+   "caveat": "artikel 403; dibaca hanya lewat ringkasan hasil pencarian"
+  },
+  {
+   "eff": "2025-11-03",
+   "in": "BUMI DSSA KIJA KPIG PNBN RATU WIFI",
+   "out": "AUTO BFIN BNGA BRIS MNCN SRTG TKIM",
+   "src": [
+    "https://insight.kontan.co.id/news/7-saham-baru-idx80-periode-november-2025-cek-daftarnya"
+   ]
+  },
+  {
+   "eff": "2026-02-02",
+   "in": "BREN CUAN HRTA",
+   "out": "AVIA LSIP PNBN",
+   "src": [
+    "https://investasi.kontan.co.id/news/prospek-indeks-idx80-usai-lakukan-rebalancing"
+   ]
+  },
+  {
+   "eff": "2026-05-04",
+   "in": "BKSL CBDK DEWA GGRM TPIA",
+   "out": "BREN BTPS DSSA MTEL NCKL",
+   "src": [
+    "https://www.bareksa.com/berita/saham/2026-04-24/idx30-lq45-hingga-idx80-dirombak-bei-ini-daftar-saham-masuk-dan-keluar-mei-2026"
+   ]
+  },
+  {
+   "eff": "2026-08-03",
+   "in": "BFIN LSIP NCKL",
+   "out": "INTP PANI SIDO",
+   "src": [
+    "https://www.cnbcindonesia.com/market/20260728133923-17-754414/bei-rombak-konstituen-idx80-lq45-dan-idx30"
+   ]
+  },
+  {
+   "eff": "2026-11-02",
+   "in": "AALI TINS TKIM SMDR",
+   "out": "HEAL MIKA SMRA CUAN",
+   "src": [
+    "https://investasi.kontan.co.id/news/bei-rombak-idx30-lq45-dan-idx80-ini-saham-yang-masuk-dan-keluar",
+    "https://emitennews.com/news/revisi-evaluasi-indeks-bei-depak-cuan-dari-lq45-dan-idx80"
+   ],
+   "caveat": "revisi 27 Okt 2026 (Peng-00205/BEI.POP/10-2026)"
+  },
+  {
+   "eff": "2026-11-18",
+   "in": "DKFT IMPC NICL RMKE",
+   "out": "MAPI NCKL PGEO TKIM",
+   "src": [
+    "https://katadata.co.id/finansial/bursa/6af56d38b8b2a/bei-rombak-komposisi-lq45-dan-idx80-keluarkan-mapi-nckl-dan-pgeo-dari-daftar",
+    "https://www.fortuneidn.com/market/daftar-saham-lq45-dan-idx80-terbaru-d7w02-00-fykp7-swc3fk"
+   ],
+   "full": "AADI AALI ACES ADMR ADRO AKRA AMMN AMRT ANTM ARTO ASII BBCA BBNI BBRI BBTN BFIN BKSL BMRI BRMS BRPT BSDE BUKA BUMI CBDK CMRY CPIN CTRA DEWA DKFT DSNG ELSA EMTK ENRG ERAA ESSA EXCL GGRM GOTO HRTA HRUM ICBP IMPC INCO INDF INDY INKP ISAT ITMG JPFA JSMR KIJA KLBF KPIG LSIP MAPA MBMA MDKA MEDC MYOR NICL PGAS PNLF PTBA PTRO PWON RAJA RATU RMKE SCMA SMDR SMGR SSIA TAPG TINS TLKM TOWR TPIA UNTR UNVR WIFI"
+  }
+ ]
+}

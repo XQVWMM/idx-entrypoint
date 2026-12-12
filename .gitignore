@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.md
+
+# hasil olahan; dibuat ulang dari data/raw oleh src/pipeline.py
+data/**/*.parquet
+data/**/*.npz
