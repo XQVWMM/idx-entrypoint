@@ -59,6 +59,16 @@ lag_corrected:
     optimizer.lr: 0.0010434042228344095
     optimizer.weight_decay: 0.011003835034387564
 raw:
+  gat_lstm:
+    lookback: 20
+    loss.gamma: 1.0
+    model.blocks: 2
+    model.dropout: 0.30235907623777153
+    model.heads: 2
+    model.hidden: 16
+    model.neighbors: 10
+    optimizer.lr: 0.0029659967211434677
+    optimizer.weight_decay: 0.0003886509001815345
   lightgbm:
     lightgbm.colsample_bytree: 0.39921536776030814
     lightgbm.learning_rate: 0.017510739206729256
@@ -73,6 +83,14 @@ raw:
     model.hidden: 64
     optimizer.lr: 0.0005241239747790474
     optimizer.weight_decay: 0.0028441121113306576
+  master:
+    lookback: 10
+    loss.gamma: 1.0
+    model.dropout: 0.10405224072107225
+    model.heads: 4
+    model.hidden: 16
+    optimizer.lr: 5.9807269550470843e-05
+    optimizer.weight_decay: 0.0011796338169411205
   stgat:
     lookback: 40
     loss.gamma: 0.0
@@ -91,3 +109,12 @@ raw:
     model.hidden: 64
     optimizer.lr: 0.002403743796206617
     optimizer.weight_decay: 0.002516467560429317
+  transformer:
+    lookback: 10
+    loss.gamma: 0.0
+    model.blocks: 2
+    model.dropout: 0.46200416387375504
+    model.heads: 2
+    model.hidden: 16
+    optimizer.lr: 0.00034901941092866425
+    optimizer.weight_decay: 0.00019084271230376536
