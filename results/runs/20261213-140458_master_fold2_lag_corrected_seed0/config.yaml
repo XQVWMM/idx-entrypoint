@@ -1,0 +1,42 @@
+model_name: master
+seed: 0
+hyperparameters: lag_corrected
+fold: fold2
+train_labels: lag_corrected
+feature_set: extended
+development_fold: 1
+lookback: 10
+loss:
+  gamma: 0.0
+optimizer:
+  lr: 0.00011171792606236293
+  weight_decay: 2.3559575380463665e-05
+  batch_days: 8
+  max_epochs: 60
+  patience: 5
+  grad_clip: 1.0
+model:
+  hidden: 16
+  heads: 4
+  blocks: 2
+  dropout: 0.1070720303197583
+  neighbors: 5
+selective:
+  target_coverage: 0.2
+  daily_share: 0.1
+lightgbm:
+  learning_rate: 0.03
+  num_leaves: 31
+  min_child_samples: 200
+  subsample: 0.8
+  subsample_freq: 1
+  colsample_bytree: 0.8
+  n_estimators: 1000
+  early_stopping: 50
+tuning:
+  trials: 50
+  finalists: 5
+  finalist_seeds:
+  - 101
+  - 102
+  - 103

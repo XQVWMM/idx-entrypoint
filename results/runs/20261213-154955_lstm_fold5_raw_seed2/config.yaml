@@ -1,0 +1,42 @@
+model_name: lstm
+seed: 2
+hyperparameters: raw
+fold: fold5
+train_labels: raw
+feature_set: extended
+development_fold: 1
+lookback: 40
+loss:
+  gamma: 2.0
+optimizer:
+  lr: 0.0005241239747790474
+  weight_decay: 0.0028441121113306576
+  batch_days: 8
+  max_epochs: 60
+  patience: 5
+  grad_clip: 1.0
+model:
+  hidden: 64
+  heads: 4
+  blocks: 1
+  dropout: 0.3419416090692669
+  neighbors: 5
+selective:
+  target_coverage: 0.2
+  daily_share: 0.1
+lightgbm:
+  learning_rate: 0.03
+  num_leaves: 31
+  min_child_samples: 200
+  subsample: 0.8
+  subsample_freq: 1
+  colsample_bytree: 0.8
+  n_estimators: 1000
+  early_stopping: 50
+tuning:
+  trials: 50
+  finalists: 5
+  finalist_seeds:
+  - 101
+  - 102
+  - 103
