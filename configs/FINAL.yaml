@@ -1,0 +1,71 @@
+folds:
+- fold1
+- fold2
+- fold3
+- fold4
+- fold5
+- fold6
+seeds: 5
+runs:
+- labels: lag_corrected
+  hyperparameters: lag_corrected
+  models:
+  - class_prior
+  - random_guess
+  - lightgbm
+  - lstm
+  - transformer
+  - tft
+  - gat_lstm
+  - master
+  - stgat
+  - stgat_no_graph
+  - stgat_no_gating
+  - stgat_static_graph
+  - stgat_basic_features
+- labels: raw
+  hyperparameters: raw
+  models:
+  - class_prior
+  - random_guess
+  - lightgbm
+  - lstm
+  - transformer
+  - tft
+  - gat_lstm
+  - master
+  - stgat
+- labels: raw
+  hyperparameters: lag_corrected
+  models:
+  - stgat
+compared_models:
+- random_guess
+- lightgbm
+- lstm
+- transformer
+- tft
+- gat_lstm
+- master
+- stgat
+sha256:
+  configs/evaluation.yaml: 60c726016d22da71f484fa90f92f42a6c8add69c78bf8bb09bbcb7f0a3a625d1
+  configs/preprocessing.yaml: 498e72c1dad124e301462f591c43ab480fca56a1f31510f0c9bec080f9aafa4c
+  configs/training.yaml: 4c0d2062d7dd95f5c3ddc285f08d3cb7ea2d540d029e3a47857c7d16252dc24c
+  configs/tuned_models.yaml: d78e212109444f8ce4c0c6ee833e0aad418ab12167a64797464a2e9c0f33a50d
+  data/processed/features.npz: 427b8c7980c4f668cc1dc51a653aaef2fd747e8bbcc6ed1eb874a030c8a30c38
+  data/processed/graph.npz: 764d687bc6be27afab9fe395dd0f688b145d255a4ba3c24c8902fe5a9a2fb576
+  data/processed/labels_raw.npz: 086962b36e5b4f5f313855ec49ea89062fdb72d2f984794772034e69ea458b44
+  data/processed/split_fold1.npz: 34690262f08dd7f33f428d717f6c3a839c4716c00c40d69e21d8139d9027caa9
+  data/processed/split_fold2.npz: 1cd40e8ea0b637c8a93bb6c9489d271278cd59046a0dab0021b0017123d7b526
+  data/processed/split_fold3.npz: 4c7e52f32eaea029815c3dbff655a2b4591ec6e5ae058bf58e88cf9e629b1d58
+  data/processed/split_fold4.npz: 1100600c7a5c5c0ee29a658e884a8894590272f5963c3d1240a7324bd750f7a9
+  data/processed/split_fold5.npz: 471023f9eb115511f0f50c5b358aeedbcec0d3c04e1751f761e1c726ede02b4f
+  data/processed/split_fold6.npz: 76d412968b3d9ae3e8e3210692109c1e6f407fa2ae8a472c5ce9a83b43c4c912
+  data/processed/labels_lag_corrected_fold1.npz: 2f10e89b13321be45fbb47c0416da34a756abd96df3a1f204dc2851af6c5addf
+  data/processed/labels_lag_corrected_fold2.npz: 6c79b55ed0537c4305b42d9bd22bcdddbd0042567739f097f902947afcc34bbc
+  data/processed/labels_lag_corrected_fold3.npz: fcac5026c9df2992636bba8aac4add21fbd82620014029d05155d6f28d0391be
+  data/processed/labels_lag_corrected_fold4.npz: e0a5134238c05acd4cdf8a7677e87ede3f0623885a21851ab86776958a5c8983
+  data/processed/labels_lag_corrected_fold5.npz: 79864ed1a8e309ef94783dadbcf462884a91c8b89560323d15a28dfb2d30aead
+  data/processed/labels_lag_corrected_fold6.npz: 65b6655e3a5bd7a6c9a51f31df5b70f6c14dd1023267b675ff63a319393936e7
+
