@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 import yaml
 
-from evaluation import backtest, evaluate_test, signal_success
+from evaluation import backtest, draw_figures, evaluate_test, signal_success
 from evaluation import train_final_models as final
 from evaluation.backtest import buy_and_hold, market, performance, random_signals, rotate, signal_average, trades
 from evaluation.signal_success import outcomes, period_wins, success
@@ -192,16 +192,17 @@ def toy_project(root, rng):
 def test_whole_final_report_on_toy_data(tmp_path, monkeypatch, capsys):
     """Seluruh laporan akhir harus bisa dihitung sebelum test sungguhan dibuka, dan model yang tahu jawabannya harus terlihat unggul."""
     plan, results = toy_project(tmp_path, np.random.default_rng(0)), tmp_path / "results"
-    for module in (evaluate_test, backtest, signal_success):
+    for module in (evaluate_test, backtest, signal_success, draw_figures):
         for name, value in dict(RESULTS=results, RUNS=results / "FINAL_RUNS.csv", OUT=results / "test", TABLES=results / "test", TEST_LOG=results / "TEST_LOG.csv", FINAL=tmp_path / "configs/FINAL.yaml",
                                 PANEL=tmp_path / "data/interim/panel.parquet", frozen_plan=lambda: plan, git_state=lambda: "abc").items():
             if hasattr(module, name):
                 monkeypatch.setattr(module, name, value)
     monkeypatch.setattr(backtest, "OUT", tmp_path / "data/processed")
     monkeypatch.setitem(backtest.RULES["backtest"], "random_draws", 20)
-    for module in (evaluate_test, backtest, signal_success):
-        monkeypatch.setattr("sys.argv", ["x"])
+    monkeypatch.setattr("sys.argv", ["x"])
+    for module in (evaluate_test, backtest, signal_success, draw_figures):
         module.main()
+    assert len(list((results / "test/figures").glob("*.png"))) == 3
     evaluate_test.main()
     assert "tidak ada pembukaan baru" in capsys.readouterr().out
     key = dict(train_labels="lag_corrected", hyperparameters="lag_corrected")
