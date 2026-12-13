@@ -40,14 +40,25 @@ class FoldDataset:
         self.uniqueness = np.nan_to_num(cut(train["uniqueness"]))
         put = lambda a: torch.as_tensor(a, device=device)
         self.x, self.active, self.neighbors = put(self.X.astype("float32")), put(active), put(peers)
+        seen = np.pad(active.cumsum(0), ((lookback, 0), (0, 0)))
+        recent = seen[lookback:] > seen[:end]  # pernah memenuhi syarat di jendela yang berakhir hari itu
+        # lebar tetap: ukuran batch yang berubah-ubah membuat GPU memesan memori dua kali lipat
+        self.width, self.order = int(recent.sum(1)[self.span[splits[0]][0]:].max()), put(np.argsort(~recent, axis=1, kind="stable"))
 
     def days(self, split):
         return np.arange(*self.span[split])
 
     def inputs(self, days):
-        """Jendela look-back yang berakhir di tiap hari."""
-        t = torch.as_tensor(np.asarray(days)[:, None] + np.arange(1 - self.lookback, 1), device=self.device)
-        return self.x[t], self.neighbors[t], self.active[t]
+        """Jendela look-back yang berakhir di tiap hari: fitur, tetangga, mask, dan nomor saham yang dimuat [hari, saham jendela].
+
+        Saham yang tidak pernah memenuhi syarat di jendela itu dibuang: tidak dinilai dan bukan tetangga siapa pun, jadi hanya menambah hitungan.
+        """
+        stocks = self.order[days, :self.width]
+        t = torch.as_tensor(np.asarray(days)[:, None] + np.arange(1 - self.lookback, 1), device=self.device)[..., None]
+        window, (B, W) = (t, stocks[:, None]), stocks.shape
+        place = torch.full((B, len(self.tickers) + 1), -1, device=self.device).scatter(1, stocks, torch.arange(W, device=self.device).expand(B, W))
+        peers = self.neighbors[window]  # -1 (tanpa tetangga) jatuh ke kolom terakhir `place`, yang berisi -1
+        return self.x[window], place.gather(1, (peers % place.shape[1]).flatten(1)).view_as(peers), self.active[window], stocks
 
     def samples(self, split):
         """Posisi (hari, saham) dan kelas 0/1/2 untuk label -1/0/+1; validasi dan test selalu memakai label raw.

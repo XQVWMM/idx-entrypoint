@@ -21,33 +21,36 @@ class GatedResidual(nn.Module):
 
 
 class FeatureLinear(nn.Module):
-    """nn.Linear terpisah untuk tiap fitur, dihitung sekaligus: [..., fitur, a] -> [..., fitur, b]."""
+    """nn.Linear terpisah untuk tiap fitur, dihitung sekaligus: [fitur, baris, a] -> [fitur, baris, b]."""
 
     def __init__(self, features, a, b):
         super().__init__()
         layers = [nn.Linear(a, b) for _ in range(features)]
-        self.weight = nn.Parameter(torch.stack([m.weight.detach() for m in layers]))
-        self.bias = nn.Parameter(torch.stack([m.bias.detach() for m in layers]))
+        self.weight = nn.Parameter(torch.stack([m.weight.detach().T for m in layers]))
+        self.bias = nn.Parameter(torch.stack([m.bias.detach() for m in layers])[:, None])
 
     def forward(self, x):
-        return torch.einsum("...fa,fba->...fb", x, self.weight) + self.bias
+        return torch.baddbmm(self.bias, x, self.weight)
 
 
 class VariableSelection(nn.Module):
-    """Proyeksi per fitur, GRN per fitur, lalu bobot softmax antar-fitur."""
+    """Proyeksi per fitur, GRN per fitur, lalu bobot softmax antar-fitur. Sumbu fitur diletakkan paling depan agar tensor besar tidak perlu disalin."""
 
     def __init__(self, features, d, dropout):
         super().__init__()
         self.project = FeatureLinear(features, 1, d)
         self.each = nn.Sequential(FeatureLinear(features, d, d), nn.ELU(), FeatureLinear(features, d, d), nn.Dropout(dropout), FeatureLinear(features, d, 2 * d), nn.GLU())
-        self.gain, self.offset = nn.Parameter(torch.ones(features, d)), nn.Parameter(torch.zeros(features, d))
+        self.gain, self.offset = nn.Parameter(torch.ones(features, 1, d)), nn.Parameter(torch.zeros(features, 1, d))
         self.weights = nn.Sequential(nn.Linear(features * d, d), GatedResidual(d, dropout, features), nn.Softmax(-1))
 
     def forward(self, x):
-        z = self.project(x[..., None])
-        w = self.weights(z.flatten(-2))
-        z = F.layer_norm(z + self.each(z), z.shape[-1:]) * self.gain + self.offset
-        return (z * w[..., None]).sum(-2)
+        z = self.project(x.flatten(0, -2).T[..., None])
+        w = self.weights(z.transpose(0, 1).flatten(1)).T[..., None]
+        z = z + self.each(z)
+        with torch.autocast("cuda", enabled=False):  # tanpa ini layer_norm mengubah tensor terbesar menjadi float32 dan memori naik 40%
+            z = torch.addcmul(self.offset.to(z.dtype), F.layer_norm(z, z.shape[-1:]), self.gain.to(z.dtype))
+            z = (z * w.to(z.dtype)).sum(0, dtype=torch.float32)
+        return z.unflatten(0, x.shape[:-1])
 
 
 class GraphAttention(nn.Module):

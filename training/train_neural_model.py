@@ -12,6 +12,7 @@ def set_seed(seed):
     np.random.seed(seed)
     torch.manual_seed(seed)
     torch.use_deterministic_algorithms(True)
+    torch.utils.deterministic.fill_uninitialized_memory = False  # hanya mengisi memori kosong; tidak mengubah hasil
 
 
 def to_grid(data, split, n_days):
@@ -24,10 +25,12 @@ def to_grid(data, split, n_days):
     return put(target, torch.int64), put(weight, torch.float32)
 
 
-def forward(model, inputs):
-    """Logit float32; di GPU bagian dalam model memakai bf16 agar memori cukup."""
-    with torch.autocast("cuda", torch.bfloat16, enabled=inputs[0].is_cuda):
-        return model(*inputs).float()
+def forward(model, data, days):
+    """Logit float32 [hari, saham, 3], nol untuk saham di luar jendela; di GPU bagian dalam model memakai bf16 agar memori cukup."""
+    *inputs, stocks = data.inputs(days)
+    with torch.autocast("cuda", torch.bfloat16, enabled=stocks.is_cuda):
+        out = model(*inputs).float()
+    return out.new_zeros(len(days), len(data.tickers), 3).scatter(1, stocks[..., None].expand_as(out), out)
 
 
 @torch.no_grad()
@@ -35,7 +38,7 @@ def predict(model, data, split, batch_days=8):
     """Logit untuk sampel `split`, urut seperti data.samples(split)."""
     model.eval()
     days = data.days(split)
-    grid = torch.cat([forward(model, data.inputs(d)) for d in np.array_split(days, -(-len(days) // batch_days))]).cpu().numpy()
+    grid = torch.cat([forward(model, data, d) for d in np.array_split(days, -(-len(days) // batch_days))]).cpu().numpy()
     r, c, _ = data.samples(split)
     return grid[r - days[0], c].astype(float)
 
@@ -56,7 +59,7 @@ def fit(model, data, config, seed):
         for d in np.array_split(days, -(-len(days) // o["batch_days"])):
             y, w = target[d], weight[d]
             use = y >= 0
-            loss = focal_loss(forward(model, data.inputs(d))[use], y[use], class_weight, gamma, w[use])
+            loss = focal_loss(forward(model, data, d)[use], y[use], class_weight, gamma, w[use])
             optimizer.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), o["grad_clip"], error_if_nonfinite=True)

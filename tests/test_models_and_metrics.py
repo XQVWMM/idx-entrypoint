@@ -14,6 +14,7 @@ from preprocess.config import OUT, ROOT
 from training.focal_loss import focal_loss
 from training.fold_dataset import FoldDataset
 from training.selective_metrics import best_of_day, calibrated, choose_tau, daily_ic, decide, fit_temperature, metrics
+from training.train_neural_model import forward
 
 CONFIG = yaml.safe_load((ROOT / "configs/training.yaml").read_text(encoding="utf8"))
 MODELS = {**BASELINES, **STGAT}
@@ -30,9 +31,9 @@ def example(B=2, L=6, N=7, F=30, k=3):
     return torch.randn(B, L, N, F, generator=g), neighbors, active
 
 
-def build(name):
+def build(name, features=30):
     torch.manual_seed(0)
-    return MODELS[name](30, CONFIG["model"]).eval()
+    return MODELS[name](features, CONFIG["model"]).eval()
 
 
 @pytest.fixture(scope="module")
@@ -84,10 +85,23 @@ def test_inactive_stock_and_other_days_do_not_leak(name):
 
 def test_dataset_windows_end_on_the_prediction_day(data):
     t = data.days("train")[[0, 100]]
-    x, _, active = data.inputs(t)
-    assert torch.equal(x[:, -1], data.x[t]) and torch.equal(x[:, 0], data.x[t - CONFIG["lookback"] + 1])
+    x, _, active, stocks = data.inputs(t)
+    for b in range(2):
+        assert torch.equal(x[b, -1], data.x[t[b], stocks[b]]) and torch.equal(x[b, 0], data.x[t[b] - CONFIG["lookback"] + 1, stocks[b]])
     r, c, _ = data.samples("train")
     assert data.active.numpy()[r, c].all() and torch.isfinite(data.x).all()
+
+
+@pytest.mark.parametrize("name", MODELS)
+def test_dropping_unused_stocks_changes_nothing(name, data, monkeypatch):
+    """Prediksi saham yang memenuhi syarat harus sama dengan atau tanpa saham yang tidak pernah aktif di jendela."""
+    days, model = data.days("train")[[0, 250, -1]], build(name, data.x.shape[-1])
+    with torch.no_grad():
+        small = forward(model, data, days)
+        assert data.inputs(days)[0].shape[2] < len(data.tickers)
+        monkeypatch.setattr(data, "width", len(data.tickers))
+        full, use = forward(model, data, days), data.active[days]
+    assert torch.allclose(small[use], full[use], atol=1e-5) and use.sum() > 200
 
 
 def test_dataset_holds_nothing_from_the_test_period(data):
