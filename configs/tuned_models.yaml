@@ -1,1 +1,93 @@
-{}
+lag_corrected:
+  gat_lstm:
+    lookback: 20
+    loss.gamma: 1.0
+    model.blocks: 2
+    model.dropout: 0.3939275450792778
+    model.heads: 2
+    model.hidden: 16
+    model.neighbors: 10
+    optimizer.lr: 0.002836886618774281
+    optimizer.weight_decay: 0.006138291575864218
+  lightgbm:
+    lightgbm.colsample_bytree: 0.35335769817627927
+    lightgbm.learning_rate: 0.01928904216975589
+    lightgbm.min_child_samples: 106
+    lightgbm.num_leaves: 4
+    lightgbm.subsample: 0.5439207371037551
+  lstm:
+    lookback: 10
+    loss.gamma: 2.0
+    model.blocks: 2
+    model.dropout: 0.10389649162246917
+    model.hidden: 32
+    optimizer.lr: 3.2640075216542446e-05
+    optimizer.weight_decay: 0.03159876778762521
+  master:
+    lookback: 10
+    loss.gamma: 0.0
+    model.dropout: 0.1070720303197583
+    model.heads: 4
+    model.hidden: 16
+    optimizer.lr: 0.00011171792606236293
+    optimizer.weight_decay: 2.3559575380463665e-05
+  stgat:
+    lookback: 40
+    loss.gamma: 0.0
+    model.blocks: 3
+    model.dropout: 0.4385634689884511
+    model.heads: 4
+    model.hidden: 32
+    model.neighbors: 5
+    optimizer.lr: 0.0004583583182123123
+    optimizer.weight_decay: 0.0019453942287940595
+  tft:
+    lookback: 20
+    loss.gamma: 2.0
+    model.dropout: 0.3683809244470104
+    model.heads: 4
+    model.hidden: 32
+    optimizer.lr: 0.002362579321933032
+    optimizer.weight_decay: 0.028880088864868127
+  transformer:
+    lookback: 10
+    loss.gamma: 1.0
+    model.blocks: 2
+    model.dropout: 0.42767895225345587
+    model.heads: 2
+    model.hidden: 32
+    optimizer.lr: 0.0010434042228344095
+    optimizer.weight_decay: 0.011003835034387564
+raw:
+  lightgbm:
+    lightgbm.colsample_bytree: 0.39921536776030814
+    lightgbm.learning_rate: 0.017510739206729256
+    lightgbm.min_child_samples: 70
+    lightgbm.num_leaves: 4
+    lightgbm.subsample: 0.40571815287111196
+  lstm:
+    lookback: 40
+    loss.gamma: 2.0
+    model.blocks: 1
+    model.dropout: 0.3419416090692669
+    model.hidden: 64
+    optimizer.lr: 0.0005241239747790474
+    optimizer.weight_decay: 0.0028441121113306576
+  stgat:
+    lookback: 40
+    loss.gamma: 0.0
+    model.blocks: 3
+    model.dropout: 0.3281474657363254
+    model.heads: 4
+    model.hidden: 64
+    model.neighbors: 5
+    optimizer.lr: 0.002309331490577632
+    optimizer.weight_decay: 1.5111403801670991e-05
+  tft:
+    lookback: 10
+    loss.gamma: 0.0
+    model.dropout: 0.20034013769755304
+    model.heads: 2
+    model.hidden: 64
+    optimizer.lr: 0.002403743796206617
+    optimizer.weight_decay: 0.002516467560429317
