@@ -197,8 +197,9 @@ def test_saved_metrics_match_saved_predictions():
     runs = sorted((ROOT / "results/runs").glob("*/metrics.json"))
     if not runs:
         pytest.skip("belum ada run")
-    registry = pd.read_csv(ROOT / "results/RESULTS_REGISTRY.csv").set_index("run_id")
-    assert set(registry.index) == {r.parent.name for r in runs}
+    books = [ROOT / f"results/{name}.csv" for name in ("RESULTS_REGISTRY", "FINAL_RUNS")]  # run validasi dan run final S6
+    registry = pd.concat([pd.read_csv(b) for b in books if b.exists()]).set_index("run_id")
+    assert registry.index.is_unique and set(registry.index) == {r.parent.name for r in runs}
     for path in runs:
         q, saved = pd.read_parquet(path.parent / "preds_val.parquet"), json.loads(path.read_text())
         p, y = q[["p_lower", "p_vertical", "p_upper"]].to_numpy(), q.y_raw.to_numpy() + 1
