@@ -1,0 +1,11 @@
+# Sinyal dihitung berhasil bila naik 0,75 sigma lebih dulu daripada turun 6 sigma, paling lama 60 hari bursa
+success_rule:
+  k_up: 0.75
+  k_dn: 6.0
+  horizon: 60
+# Biaya sebagai bagian dari nilai transaksi
+backtest:
+  buy: 0.0015
+  sell: 0.0025
+  multipliers: [0, 0.5, 1, 2]
+  random_draws: 1000

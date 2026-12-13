@@ -5,17 +5,20 @@
 - Modal dibagi ke H rekening bergiliran: satu rekening untuk sinyal satu hari, dibagi rata antarsinyal, bebas lagi H hari kemudian.
 - Hanya posisi beli, tanpa utang, tanpa bunga kas (Sharpe dengan suku bunga nol). Harga disesuaikan untuk split dan dividen.
 - Pembanding: sinyal acak dengan jumlah sama tiap hari, dan beli-tahan rata semua saham yang memenuhi syarat di awal tiap fold.
+- exit: "label" = barrier label tesis; "success" = target dekat dan batas rugi jauh (configs/evaluation.yaml), hanya untuk sinyal utama.
 """
 import numpy as np
 import pandas as pd
+import yaml
 
-from evaluation.evaluate_test import COVERAGE, OUT as TABLES, load_group, thresholds
+from evaluation.evaluate_test import COVERAGE, MAIN_RULE, OUT as TABLES, load_group, signals as decisions, thresholds
 from evaluation.train_final_models import GROUP, RUNS, frozen_plan, groups
-from preprocess.config import OUT, PANEL, SPEC
+from preprocess.config import OUT, PANEL, ROOT, SPEC
 from preprocess.triple_barrier_label import wide
-from training.selective_metrics import ENTRY, decide
+from training.selective_metrics import ENTRY
 
 LABEL = SPEC["label"]
+RULES = yaml.safe_load((ROOT / "configs/evaluation.yaml").read_text(encoding="utf8"))
 
 
 def market():
@@ -109,49 +112,67 @@ def buy_and_hold(m, starts, buy_cost, sell_cost):
     return curve
 
 
-def main():
-    plan, runs, m = frozen_plan(), pd.read_csv(RUNS), market()
-    costs, signals, names = plan["backtest"], [], []
+def signal_grid(m, rows, pred):
+    """Sinyal entry sebagai array [hari x saham]."""
+    grid = np.zeros(m["close"].shape, bool)
+    grid[m["dates"].get_indexer(rows.date), pd.Index(m["tickers"]).get_indexer(rows.ticker)] = pred == ENTRY
+    return grid
+
+
+def saved_signals(plan, m):
+    """Nama dan sinyal [strategi, hari, saham] dari prediksi test yang tersimpan, serta indeks hari pertama tiap fold dan akhir test."""
+    runs, grids, names = pd.read_csv(RUNS), [], []
     for group in groups(plan):
         rows, p_test, p_val = load_group(runs, list(group), plan)
-        p, place = p_test.mean(0), (m["dates"].get_indexer(rows.date), pd.Index(m["tickers"]).get_indexer(rows.ticker))
-        tau = thresholds(rows, {f: v.mean(0) for f, v in p_val.items()}, COVERAGE)
-        for rule, limit in (("no_abstention", 0.0), ("coverage20", tau)):
-            grid = np.zeros(m["close"].shape, bool)
-            grid[place] = decide(p, limit) == ENTRY
-            signals.append(grid)
+        for rule, pred in decisions(rows, p_test.mean(0), thresholds(rows, {f: v.mean(0) for f, v in p_val.items()}, COVERAGE)).items():
+            grids.append(signal_grid(m, rows, pred))
             names.append(dict(zip(GROUP, group)) | dict(rule=rule))
-    starts = [int(m["dates"].get_indexer([d])[0]) for d in rows.groupby("fold", sort=False).date.min()]
-    period = slice(starts[0], int(m["dates"].get_indexer([rows.date.max()])[0]) + 1)
-    m = {k: v if k == "tickers" else v[:period.stop] for k, v in m.items()}
-    signals, dates = np.stack(signals)[:, period], m["dates"][period]
+    starts = m["dates"].get_indexer(rows.groupby("fold", sort=False).date.min()).tolist()
+    return names, np.stack(grids), starts, int(m["dates"].get_indexer([rows.date.max()])[0]) + 1
+
+
+def summary(name, signal, trade, years):
+    """Baris tabel dan kurva nilai satu strategi."""
+    bought, horizon = signal & np.isfinite(trade["final"]), len(trade["value"])
+    curve = rotate(np.stack([signal_average(signal, v) for v in trade["value"]], -1), signal_average(signal, trade["final"]))
+    net = trade["final"][bought] - 1
+    return name | dict(signals=int(signal.sum()), trades=int(bought.sum()), hit_rate=(net > 0).mean() if len(net) else np.nan,
+                       barrier_return_per_signal=trade["barrier_return"][bought].mean() if len(net) else np.nan, return_per_signal=net.sum() / signal.sum() if signal.any() else np.nan,
+                       invested_share=(np.where(bought, trade["held"], 0).sum(1) / np.maximum(signal.sum(1), 1)).mean() / horizon, **performance(curve, years)), curve
+
+
+def main():
+    plan, m = frozen_plan(), market()
+    names, signals, starts, stop = saved_signals(plan, m)
+    period = slice(starts[0], stop)
+    costs, dates, signals = RULES["backtest"], m["dates"][period], signals[:, period]
+    m = {k: v if k == "tickers" else v[:stop] for k, v in m.items()}
     years = (dates[-1] - dates[0]).days / 365.25
+    main_signals = [i for i, name in enumerate(names) if name["rule"] == MAIN_RULE]
+    exits = {"label": ({}, range(len(names))), "success": (RULES["success_rule"], main_signals)}
     table, curves = [], {}
     for multiplier in costs["multipliers"]:
         buy, sell = costs["buy"] * multiplier, costs["sell"] * multiplier
-        trade = {k: v[..., period, :] for k, v in trades(m, buy, sell).items()}
-        for name, signal in zip(names, signals):
-            bought = signal & np.isfinite(trade["final"])
-            value = np.stack([signal_average(signal, v) for v in trade["value"]], -1)
-            curve = rotate(value, signal_average(signal, trade["final"]))
-            net = trade["final"][bought] - 1
-            table.append(name | dict(cost_multiplier=multiplier, signals=int(signal.sum()), trades=int(bought.sum()),
-                                     hit_rate=(net > 0).mean() if len(net) else np.nan, barrier_return_per_signal=trade["barrier_return"][bought].mean() if len(net) else np.nan,
-                                     return_per_signal=net.sum() / signal.sum() if signal.any() else np.nan, invested_share=(np.where(bought, trade["held"], 0).sum(1) / np.maximum(signal.sum(1), 1)).mean() / LABEL["horizon"],
-                                     **performance(curve, years)))
+        for exit_name, (rule, chosen) in exits.items():
+            trade = {k: v[..., period, :] for k, v in trades(m, buy, sell, **rule).items()}
+            rows = []
+            for i in chosen:
+                row, curve = summary(names[i] | {"exit": exit_name}, signals[i], trade, years)
+                rows.append(row | dict(cost_multiplier=multiplier))
+                if multiplier == 1:
+                    curves["/".join([*names[i].values(), exit_name])] = curve
             if multiplier == 1:
-                curves["/".join(name.values())] = curve
+                drawn = random_signals(signals[list(chosen)].sum(2), m["eligible"][period], trade, years, costs["random_draws"], np.random.default_rng(0))
+                for row, result, sharpe in zip(rows, *(d.T for d in drawn)):
+                    if row["signals"]:
+                        row |= {f"random_{k}": d.mean() for k, d in (("return_per_signal", result), ("sharpe", sharpe))}
+                        row |= {f"p_random_{k}": (1 + (d >= row[k]).sum()) / (1 + len(d)) for k, d in (("return_per_signal", result), ("sharpe", sharpe))}
+            table += rows
         hold = buy_and_hold(m, starts, buy, sell)[period]
         table.append(dict(model="buy_and_hold", cost_multiplier=multiplier, **performance(hold, years)))
         if multiplier == 1:
             curves["buy_and_hold"] = hold
-            result, sharpe = random_signals(signals.sum(2), m["eligible"][period], trade, years, costs["random_draws"], np.random.default_rng(0))
     table = pd.DataFrame(table)
-    real = (table.cost_multiplier == 1) & (table.model != "buy_and_hold")
-    for column, drawn in (("return_per_signal", result), ("sharpe", sharpe)):
-        own = table.loc[real, column].to_numpy()
-        table.loc[real, f"random_{column}"] = np.where(np.isfinite(own), drawn.mean(0), np.nan)
-        table.loc[real, f"p_random_{column}"] = np.where(np.isfinite(own), (1 + (drawn >= own).sum(0)) / (1 + len(drawn)), np.nan)
     TABLES.mkdir(exist_ok=True)
     table.to_csv(TABLES / "backtest.csv", index=False, float_format="%.6f", lineterminator="\n")
     pd.DataFrame(curves, index=dates.rename("date")).to_csv(TABLES / "equity_curves.csv", float_format="%.6f", lineterminator="\n")

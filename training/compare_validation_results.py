@@ -30,10 +30,10 @@ def scores(counts):
     return (2 * hit / np.maximum(given + actual, 1)).mean(-1), gap
 
 
-def block_weights(days, draws, rng):
+def block_weights(days, draws, rng, block=BLOCK):
     """Berapa kali tiap hari terambil pada tiap bootstrap."""
-    starts = rng.integers(0, days, (draws, -(-days // BLOCK)))
-    index = ((starts[..., None] + np.arange(BLOCK)) % days).reshape(draws, -1)[:, :days]
+    starts = rng.integers(0, days, (draws, -(-days // block)))
+    index = ((starts[..., None] + np.arange(block)) % days).reshape(draws, -1)[:, :days]
     return np.stack([np.bincount(i, minlength=days) for i in index]).astype(float)
 
 

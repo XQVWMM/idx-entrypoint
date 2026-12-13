@@ -36,11 +36,15 @@ def measure(parts, weights):
     return np.stack([macro_f1, gap, scores(selective)[1], scores(best)[1], weights @ ic / weights.sum(1), weights @ error / full.sum((1, 2))])
 
 
+def tuned_runs():
+    """Run dengan hyperparameter hasil tuning per label; run ulang terakhir yang dipakai."""
+    registry = pd.read_csv(REGISTRY).query("hyperparameters in ('raw', 'lag_corrected')")
+    return registry[~registry.model.isin(UNTUNED)].drop_duplicates(["model", "train_labels", "hyperparameters", "fold", "seed"], keep="last")
+
+
 def main():
-    registry = pd.read_csv(REGISTRY).query("hyperparameters != 'default'").replace({"model": {"stgat_raw_labels": "stgat"}})
-    registry = registry[~registry.model.isin(UNTUNED)].drop_duplicates(["model", "train_labels", "hyperparameters", "fold", "seed"], keep="last")
     rng, weights, point, boot, single = np.random.default_rng(0), {}, {}, {}, {}
-    for (*group, fold), runs in registry.groupby(["model", "train_labels", "hyperparameters", "fold"], sort=False):
+    for (*group, fold), runs in tuned_runs().groupby(["model", "train_labels", "hyperparameters", "fold"], sort=False):
         assert len(runs) == SEEDS, (group, fold)
         tables = [pd.read_parquet(RESULTS / "runs" / run_id / "preds_val.parquet") for run_id in runs.run_id]
         y, day = tables[0].y_raw.to_numpy() + 1, pd.factorize(tables[0].date, sort=True)[0]

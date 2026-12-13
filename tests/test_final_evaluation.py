@@ -5,8 +5,10 @@ import pandas as pd
 import pytest
 import yaml
 
+from evaluation import backtest, evaluate_test, signal_success
 from evaluation import train_final_models as final
 from evaluation.backtest import buy_and_hold, market, performance, random_signals, rotate, signal_average, trades
+from evaluation.signal_success import outcomes, period_wins, success
 from evaluation.significance_tests import diebold_mariano, holm
 from preprocess.config import OUT, SPEC
 from training.fold_dataset import FoldDataset
@@ -46,6 +48,29 @@ def test_trade_by_hand():
     assert np.allclose(out["final"][0], [111 * 0.98 / (101 * 1.01), 97 * 0.98 / (100 * 1.01)])
     assert np.allclose(out["value"][:, 0, 0], [105 / 102.01, 112 / 102.01, 111 * 0.98 / 102.01])
     assert np.allclose(out["barrier_return"][0], [0.12, -0.04])
+
+
+def test_success_by_hand():
+    """Transaksi yang sama: A mencapai target, B tidak; keduanya rugi/untung setelah biaya. Hari 1 dan seterusnya belum selesai, jadi tidak dihitung."""
+    m = toy([[100, 100], [105, 99], [112, 98], [113, 96], [50, 95]], [[100, 100], [101, 100], [106, 99], [111, 98], [40, 97]])
+    found = outcomes(m, dict(k_up=2, k_dn=2, horizon=3), 0.01, 0.02)
+    a, b = 100 * (111 * 0.98 / (101 * 1.01) - 1), 100 * (97 * 0.98 / (100 * 1.01) - 1)
+    assert found["target"][0].tolist() == [1, 0] and np.allclose(found["net"][0], [a, b]) and np.isnan(found["net"][1:]).all()
+    signal = np.zeros((5, 2), bool)
+    signal[[0, 1], 0] = True
+    rows = {r["measure"]: r for r in success(signal, m["eligible"], found, 3)}
+    assert rows["target"]["signals"] == rows["target"]["days"] == 1
+    assert [rows["target"][k] for k in ("value", "random", "difference")] == [1, 0.5, 0.5]
+    assert np.allclose([rows["net"][k] for k in ("value", "random", "difference")], [a, (a + b) / 2, (a - b) / 2])
+
+
+def test_period_wins_by_hand():
+    """Sinyal A menang atas rata-rata di Januari dan kalah di Februari; Maret hanya punya 3 hari sehingga dilewati."""
+    dates = pd.bdate_range("2023-01-02", "2023-03-03")
+    net = np.stack([np.where(dates.month == 1, 1.0, -1.0), np.zeros(len(dates))], 1)
+    signal = np.tile([True, False], (len(dates), 1))
+    month, quarter = period_wins(signal, np.ones_like(signal), net, dates)
+    assert (month["periods"], month["won"], month["share"]) == (2, 1, 0.5) and quarter["periods"] == 1
 
 
 def test_stock_that_cannot_be_bought_stays_cash_and_sale_waits_for_trading():
@@ -127,3 +152,66 @@ def test_changed_config_is_refused(tmp_path, monkeypatch):
     (tmp_path / "a.yaml").write_text("x: 1")
     with pytest.raises(AssertionError):
         final.frozen_plan()
+
+
+def toy_project(root, rng):
+    """Proyek kecil dengan harga dan prediksi buatan: 2 fold, 2 seed. stgat tahu label sebenarnya, model lain menebak."""
+    days, stocks, models = 260, 12, ["class_prior", "lstm", "stgat"]
+    variants = ["stgat_no_graph", "stgat_no_gating", "stgat_static_graph", "stgat_basic_features"]
+    dates, tickers = pd.bdate_range("2022-01-03", periods=days), np.array([f"S{i:02d}" for i in range(stocks)])
+    close = 100 * np.exp(rng.normal(0, 0.02, (days, stocks)).cumsum(0))
+    valid, sigma = rng.random(close.shape) > 0.01, np.full(close.shape, 0.02)
+    for folder in ("configs", "data/interim", "data/processed", "results/runs"):
+        (root / folder).mkdir(parents=True)
+    index = pd.MultiIndex.from_product([dates, tickers], names=["date", "ticker"])
+    pd.DataFrame(dict(open=(close * np.exp(rng.normal(0, 0.004, close.shape))).ravel(), close=close.ravel(), adj=1.0, valid=valid.ravel()), index=index).to_parquet(root / "data/interim/panel.parquet")
+    np.savez(root / "data/processed/features.npz", dates=dates.to_numpy("datetime64[D]"), tickers=tickers, eligible=valid, valid=valid, price=close, sigma=sigma)
+    plan = dict(folds=["fold1", "fold2"], seeds=2, compared_models=models[1:], sha256={},
+                runs=[dict(labels="lag_corrected", hyperparameters="lag_corrected", models=models + variants), dict(labels="raw", hyperparameters="raw", models=models), dict(labels="raw", hyperparameters="lag_corrected", models=["stgat"])])
+    (root / "configs/FINAL.yaml").write_text(yaml.safe_dump(plan))
+    later = np.vstack([close[10:] / close[:-10] - 1, np.full((10, stocks), np.nan)])
+    truth, runs = np.where(np.isnan(later), np.nan, np.sign(later) * (np.abs(later) > 0.03)), []
+    for name, labels, hyperparameters in final.groups(plan):
+        for fold, spans in dict(fold1=((20, 60), (70, 160)), fold2=((110, 150), (160, 250))).items():
+            for seed in range(2):
+                run_id = f"{name}_{labels}_{hyperparameters}_{fold}_{seed}"
+                (root / "results/runs" / run_id).mkdir()
+                (root / "results/runs" / run_id / "git_commit.txt").write_text("abc")
+                for split, (lo, hi) in zip(("val", "test"), spans):
+                    r, c = np.nonzero(valid[lo:hi])
+                    y = truth[r + lo, c]
+                    p = np.tile([0.3, 0.3, 0.4], (len(r), 1)) if name == "class_prior" else rng.dirichlet([5, 5, 5], len(r))
+                    if name == "stgat":
+                        p = (p + 2 * np.eye(3)[np.nan_to_num(y).astype(int) + 1]) / 3
+                    pd.DataFrame(dict(date=dates[r + lo], ticker=tickers[c], y_raw=y, p_lower=p[:, 0], p_vertical=p[:, 1], p_upper=p[:, 2])).to_parquet(root / "results/runs" / run_id / f"preds_{split}.parquet", index=False)
+                runs.append(dict(run_id=run_id, model=name, train_labels=labels, hyperparameters=hyperparameters, fold=fold, seed=seed))
+    pd.DataFrame(runs).to_csv(root / "results/FINAL_RUNS.csv", index=False)
+    return plan
+
+
+def test_whole_final_report_on_toy_data(tmp_path, monkeypatch, capsys):
+    """Seluruh laporan akhir harus bisa dihitung sebelum test sungguhan dibuka, dan model yang tahu jawabannya harus terlihat unggul."""
+    plan, results = toy_project(tmp_path, np.random.default_rng(0)), tmp_path / "results"
+    for module in (evaluate_test, backtest, signal_success):
+        for name, value in dict(RESULTS=results, RUNS=results / "FINAL_RUNS.csv", OUT=results / "test", TABLES=results / "test", TEST_LOG=results / "TEST_LOG.csv", FINAL=tmp_path / "configs/FINAL.yaml",
+                                PANEL=tmp_path / "data/interim/panel.parquet", frozen_plan=lambda: plan, git_state=lambda: "abc").items():
+            if hasattr(module, name):
+                monkeypatch.setattr(module, name, value)
+    monkeypatch.setattr(backtest, "OUT", tmp_path / "data/processed")
+    monkeypatch.setitem(backtest.RULES["backtest"], "random_draws", 20)
+    for module in (evaluate_test, backtest, signal_success):
+        monkeypatch.setattr("sys.argv", ["x"])
+        module.main()
+    evaluate_test.main()
+    assert "tidak ada pembukaan baru" in capsys.readouterr().out
+    key = dict(train_labels="lag_corrected", hyperparameters="lag_corrected")
+    pick = lambda file, **want: (lambda t: t[(t[list(want)] == pd.Series(want)).all(axis=1)])(pd.read_csv(results / "test" / f"{file}.csv"))
+    best = lambda model: float(pick("metrics", model=model, rule="daily_best10", fold="all", metric="entry_precision", **key).ensemble.iloc[0])
+    assert best("stgat") > 0.9 > best("lstm") > 0.2 and best("class_prior") == 0
+    book = pick("backtest", rule="daily_best10", exit="label", cost_multiplier=1, **key).set_index("model")
+    assert book.return_per_signal["stgat"] > book.random_return_per_signal["stgat"] and np.isclose(book.p_random_return_per_signal["stgat"], 1 / 21, atol=1e-6)
+    assert set(pd.read_csv(results / "test/backtest.csv").exit.dropna()) == {"label", "success"}
+    net = pick("signal_success", rule="daily_best10", measure="net", **key).set_index("model")
+    assert net.difference["stgat"] > 0 and len(pd.read_csv(results / "TEST_LOG.csv")) == len(final.groups(plan))
+    test = pick("significance", family="stgat_vs_baseline_lag_corrected", b_model="lstm")
+    assert test.dm.iloc[0] < 0 and test.p_holm.iloc[0] < 0.01
