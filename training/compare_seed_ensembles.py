@@ -38,7 +38,7 @@ def measure(parts, weights):
 
 def tuned_runs():
     """Run dengan hyperparameter hasil tuning per label; run ulang terakhir yang dipakai."""
-    registry = pd.read_csv(REGISTRY).query("hyperparameters in ('raw', 'lag_corrected')")
+    registry = pd.read_csv(REGISTRY).query("hyperparameters in ('raw', 'lag_corrected') and fold in ('fold1', 'inner1')")
     return registry[~registry.model.isin(UNTUNED)].drop_duplicates(["model", "train_labels", "hyperparameters", "fold", "seed"], keep="last")
 
 
