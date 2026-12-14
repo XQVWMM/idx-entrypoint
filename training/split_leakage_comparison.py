@@ -1,7 +1,8 @@
 """Skor validasi di bawah split kronologis ber-purge, hari acak, dan baris acak (D41) -> results/split_leakage_comparison.csv.
 
 python -m training.split_leakage_comparison --seeds 5
-Run yang sudah ada di registry dilewati, jadi perintah yang sama melanjutkan proses yang terhenti. Ringkasan dibangun dari registry.
+Run yang sudah ada di registry dilewati, jadi perintah yang sama melanjutkan proses yang terhenti. --restart menjalankan semuanya lagi;
+run lama tetap tercatat, dan ringkasan dari registry memakai run terakhir per model, pembagian dan seed.
 Hanya hari pengembangan fold 1; periode test tidak dimuat. Ketiga split memakai sampel, label raw, scaler dan hyperparameter yang sama.
 """
 import argparse
@@ -42,12 +43,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=5)
     ap.add_argument("--models", nargs="+", default=MODELS, choices=MODELS)
+    ap.add_argument("--restart", action="store_true", help="jalankan ulang walau sudah ada di registry")
     a = ap.parse_args()
     for name in a.models:
         config = model_config(name, "raw")
         for kind in SPLITS:
             for seed in range(a.seeds):
-                if (name, kind, seed) in finished():
+                if not a.restart and (name, kind, seed) in finished():
                     continue
                 data = load_data(name, config, "fold1", "raw")
                 if kind != "chronological_purged":
