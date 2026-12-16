@@ -17,23 +17,48 @@ SPLITS = ["chronological_purged", "random_days", "random_rows"]
 MEASURES = ["ic", "daily_best_entry_precision", "accuracy", "macro_f1"]
 
 
+def block_positions(n, total, length, rng):
+    """`total` posisi dari 0..n-1 dalam blok berurutan sepanjang `length` (blok terakhir boleh lebih pendek), diletakkan acak tanpa tumpang-tindih."""
+    sizes = [length] * (-(-total // length) - 1)
+    sizes.append(total - sum(sizes))
+    free = np.sort(rng.choice(n - total + len(sizes), len(sizes), replace=False)) - np.arange(len(sizes))  # hari bebas sebelum tiap blok
+    starts = free + np.concatenate([[0], np.cumsum(sizes)[:-1]])
+    return np.concatenate([s + np.arange(z) for s, z in zip(starts, sizes)])
+
+
+def distance_to(days, targets):
+    """Jarak hari bursa dari tiap hari ke hari terdekat di `targets` (terurut)."""
+    i = np.searchsorted(targets, days)
+    return np.minimum(np.abs(days - targets[np.maximum(i - 1, 0)]), np.abs(targets[np.minimum(i, len(targets) - 1)] - days))
+
+
 def reshuffle(data, kind, seed):
-    """Bagi ulang sampel train + val fold 1 secara acak; ukuran validasi (hari atau baris) sama dengan split kronologis."""
+    """Bagi ulang sampel train + val secara acak; ukuran validasi (hari atau baris) sama dengan split kronologis.
+
+    blocksL (D43): hari validasi dalam blok L hari berurutan; blocksL_purgeG juga membuang hari latih yang berjarak G hari atau kurang dari validasi.
+    """
     parts = [data.samples(s) for s in ("train", "val")]
     r, c, y = (np.concatenate(a) for a in zip(*parts))
     rng, n_val = np.random.default_rng(seed), len(parts[1][0])
+    pool = np.concatenate([data.days("train"), data.days("val")])
     if kind == "random_days":
-        pool = np.concatenate([data.days("train"), data.days("val")])
         in_val = np.isin(r, rng.choice(pool, len(data.days("val")), replace=False))
+        in_train = ~in_val
+    elif kind.startswith("blocks"):
+        length, _, gap = kind.removeprefix("blocks").partition("_purge")
+        chosen_days = np.sort(pool[block_positions(len(pool), len(data.days("val")), int(length), rng)])
+        in_val = np.isin(r, chosen_days)
+        in_train = ~in_val & (distance_to(r, chosen_days) > int(gap or 0))
     else:
         in_val = np.zeros(len(r), bool)
         in_val[rng.choice(len(r), n_val, replace=False)] = True
+        in_train = ~in_val
     order = np.lexsort((c, r))
-    r, c, y, in_val = r[order], c[order], y[order], in_val[order]
-    chosen = dict(train=~in_val, val=in_val)
+    r, c, y, in_val, in_train = r[order], c[order], y[order], in_val[order], in_train[order]
+    chosen = dict(train=in_train, val=in_val)
     span = np.arange(r.min(), r.max() + 1)
     # train: hanya hari yang punya sampel latih (batch kosong membuat loss NaN); val: rentang utuh karena predict mengindeks grid dari hari pertama
-    days = dict(train=np.unique(r[~in_val]), val=span)
+    days = dict(train=np.unique(r[in_train]), val=span)
     data.samples = lambda split: (r[chosen[split]], c[chosen[split]], y[chosen[split]])
     data.days = lambda split: days[split]
     return data

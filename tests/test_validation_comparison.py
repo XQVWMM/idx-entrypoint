@@ -3,6 +3,40 @@ import numpy as np
 from training.compare_seed_ensembles import METRICS, daily, measure
 from training.compare_validation_results import block_weights, daily_counts, scores
 from training.selective_metrics import best_of_day, choose_tau, daily_ic, metrics
+from training.split_leakage_comparison import block_positions, distance_to, reshuffle
+from training.validation_block_comparison import nearest_training_label
+
+
+class ThreeStocks:
+    """Hari 0-299 latih dan 320-359 validasi, tiga saham tiap hari."""
+    span = {"train": (0, 300), "val": (320, 360)}
+
+    def days(self, split):
+        return np.arange(*self.span[split])
+
+    def samples(self, split):
+        d = self.days(split)
+        return np.repeat(d, 3), np.tile(np.arange(3), len(d)), np.tile([0, 1, 2], len(d))
+
+
+def test_blocks_give_exactly_the_validation_days_and_respect_the_purge():
+    rng = np.random.default_rng(0)
+    for length in (1, 5, 21, 53):
+        p = block_positions(637, 106, length, rng)
+        assert len(np.unique(p)) == 106 and p.min() >= 0 and p.max() < 637
+    for kind, gap in (("blocks10", 0), ("blocks10_purge5", 5)):
+        data = reshuffle(ThreeStocks(), kind, 0)
+        val, train = np.unique(data.samples("val")[0]), data.samples("train")[0]
+        assert len(val) == 40 and (distance_to(train, val) > gap).all() and not np.isin(train, val).any()
+    assert len(np.unique(reshuffle(ThreeStocks(), "blocks10", 0).samples("train")[0])) == 300
+
+
+def test_nearest_training_label_prefers_the_earlier_day_on_ties():
+    data = ThreeStocks()
+    data.samples = lambda split: dict(train=(np.array([0, 10, 4]), np.array([0, 0, 1]), np.array([2, 0, 1])),
+                                      val=(np.array([5, 8, 6, 7]), np.array([0, 0, 1, 2]), np.zeros(4, int)))[split]
+    distance, label = nearest_training_label(data)
+    assert distance.tolist() == [5, 2, 2, np.inf] and label.tolist() == [1, -1, 0, 0]
 
 
 def test_counts_give_the_same_scores_as_metrics():
