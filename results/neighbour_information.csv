@@ -1,0 +1,14 @@
+signal,adjusted_for_own_return,ic,t_newey_west,days
+own_5d_return,False,0.002778,0.266168,657
+graph_neighbours,False,0.008855,0.764546,657
+graph_neighbours,True,0.005638,0.599108,657
+random_neighbours_seed0,False,0.001563,0.379616,657
+random_neighbours_seed0,True,0.002749,0.664329,657
+random_neighbours_seed1,False,-0.001703,-0.403521,657
+random_neighbours_seed1,True,-0.002206,-0.523254,657
+random_neighbours_seed2,False,-0.002904,-0.674476,657
+random_neighbours_seed2,True,-0.002208,-0.520450,657
+random_neighbours_seed3,False,0.002068,0.497312,657
+random_neighbours_seed3,True,0.003563,0.874727,657
+random_neighbours_seed4,False,0.000755,0.169265,657
+random_neighbours_seed4,True,0.000577,0.129426,657

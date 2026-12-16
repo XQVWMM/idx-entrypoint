@@ -31,16 +31,13 @@ def combine(rows, probabilities):
 
 
 def daily_parts(rows, p):
-    """IC harian, serta jumlah entry benar dan sinyal top-10% harian (seleksi atas semua baris, nilai atas label teramati)."""
-    day_all = pd.factorize(rows.date, sort=True)[0]
-    chosen = best_of_day(p, day_all, SHARE) == ENTRY
+    """Per hari dengan label teramati: IC, entry benar dan sinyal top-10% (seleksi atas semua baris hari itu)."""
+    chosen = best_of_day(p, pd.factorize(rows.date, sort=True)[0], SHARE) == ENTRY
     seen = rows.y_raw.notna().to_numpy()
-    y, day = rows.y_raw[seen].to_numpy(int) + 1, day_all[seen]
-    hits = np.bincount(day, (chosen[seen] & (y == ENTRY)).astype(float), day_all.max() + 1)
-    picked = np.bincount(day, chosen[seen].astype(float), day_all.max() + 1)
-    ic = np.zeros(day_all.max() + 1)
-    ic[np.unique(day)] = daily_ic(p[seen], y, day)
-    return ic, hits, picked
+    y, dates = rows.y_raw[seen].to_numpy(int) + 1, rows.date[seen].to_numpy()
+    frame = pd.DataFrame(dict(date=dates, hits=chosen[seen] & (y == ENTRY), picked=chosen[seen])).groupby("date").sum().astype(float)
+    frame["ic"] = daily_ic(p[seen], y, pd.factorize(dates, sort=True)[0])
+    return frame
 
 
 def development():
@@ -54,8 +51,8 @@ def development():
             day = pd.factorize(table.date, sort=True)[0]
             scores = {**probabilities, "ensemble": as_score(combine(table, probabilities))}
             for name, p in scores.items():
-                ic, hits, picked = daily_parts(table, p)
-                rows.append(dict(train_labels=labels, window=window, model=name, ic=ic.mean(), top10_precision=hits.sum() / picked.sum()))
+                d = daily_parts(table, p)
+                rows.append(dict(train_labels=labels, window=window, model=name, ic=d.ic.mean(), top10_precision=d.hits.sum() / d.picked.sum()))
             for a in MODELS:
                 for b in MODELS:
                     s = probabilities[b]
@@ -74,10 +71,10 @@ def compare(parts, a, b, weights):
     out = []
     for metric in ("ic", "top10_precision"):
         if metric == "ic":
-            value = lambda w, g: w @ parts[g][0] / w.sum(-1)
+            value = lambda w, g: w @ parts[g].ic.to_numpy() / w.sum(-1)
         else:
-            value = lambda w, g: (w @ parts[g][1]) / (w @ parts[g][2])
-        one = np.ones(len(parts[a][0]))
+            value = lambda w, g: (w @ parts[g].hits.to_numpy()) / (w @ parts[g].picked.to_numpy())
+        one = np.ones(len(parts[a]))
         point, drawn = value(one, a) - value(one, b), value(weights, a) - value(weights, b)
         out.append(dict(metric=metric, a=a, b=b, difference=point, ci_low=np.percentile(drawn, 2.5), ci_high=np.percentile(drawn, 97.5),
                         p=min(1.0, 2 * min((drawn <= 0).mean(), (drawn >= 0).mean()))))
@@ -91,15 +88,16 @@ def test_period(labels, dev_best):
     probabilities = {m: p.mean(0) for m, (_, p) in loaded.items()}
     scores = {"ensemble": as_score(combine(table, probabilities)), dev_best: probabilities[dev_best], "stgat": probabilities["stgat"]}
     parts = {name: daily_parts(table, p) for name, p in scores.items()}
-    weights = block_weights(len(parts["ensemble"][0]), DRAWS, np.random.default_rng(0))
+    assert all(part.index.equals(parts["ensemble"].index) for part in parts.values())
+    weights = block_weights(len(parts["ensemble"]), DRAWS, np.random.default_rng(0))
     rows = [dict(train_labels=labels, **r) for other in dict.fromkeys([dev_best, "stgat"]) for r in compare(parts, "ensemble", other, weights)]
-    day_fold = table.groupby(pd.factorize(table.date, sort=True)[0]).fold.first()
+    fold = table.groupby("date").fold.first().reindex(parts["ensemble"].index).to_numpy()
     for r in rows:
-        ic_a, ic_b = (pd.Series(parts[g][0]).groupby(day_fold.to_numpy()).mean() for g in (r["a"], r["b"]))
+        ic_a, ic_b = (parts[g].ic.groupby(fold).mean() for g in (r["a"], r["b"]))
         r["folds_ensemble_higher_ic"] = int((ic_a > ic_b).sum())
     out = pd.DataFrame(rows)
     out["p_holm"] = holm(out.p.to_numpy())
-    levels = [dict(train_labels=labels, metric="level", a=name, ic=parts[name][0].mean(), top10_precision=parts[name][1].sum() / parts[name][2].sum()) for name in parts]
+    levels = [dict(train_labels=labels, metric="level", a=name, ic=parts[name].ic.mean(), top10_precision=parts[name].hits.sum() / parts[name].picked.sum()) for name in parts]
     return pd.concat([out, pd.DataFrame(levels)], ignore_index=True)
 
 
