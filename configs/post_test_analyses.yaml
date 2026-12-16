@@ -1,0 +1,176 @@
+# Pra-registrasi analisis setelah test dibuka (2026-12-16). Di-commit sebelum analisis mana pun dijalankan.
+# - Penemuan hanya di hari pengembangan: fold 1 (baris 142-798, sebelum 2023-10-12) dan inner1.
+# - Prediksi test yang tersimpan hanya dipakai untuk statistik yang tertulis di sini, tanpa pelatihan atau pemilihan.
+#   Hasilnya berlabel post-hoc dan dicatat di results/POST_HOC_TEST_LOG.csv (TEST_LOG.csv tetap untuk model final D27).
+# - Semua hasil dilaporkan, termasuk yang menolak hipotesis.
+
+common:
+  models: [lightgbm, lstm, transformer, tft, gat_lstm, master, stgat]
+  fast_models: [lightgbm, lstm, transformer, tft, gat_lstm, master]
+  dev_predictions: fitur extended; label latih raw (hyperparameter raw) dan lag_corrected (hyperparameter lag_corrected); 5 seed; fold1 dan inner1
+  seed_ensemble: rata-rata peluang terkalibrasi seed 0-4 (D24)
+  score: p(+1) - p(-1)
+  ic: daily_ic (Spearman harian terhadap label raw 3 kelas)
+  top10: best_of_day dengan share 0,1
+  bootstrap: blok 10 hari, 5000 tarikan, seed 0
+
+D43_block_length:
+  plan: P1
+  question: Apakah kenaikan IC di split acak (D41) datang dari jendela label yang beririsan antara hari latih dan hari validasi?
+  change_from_plan: >-
+    Purge g hari di sekitar hari validasi acak tidak bisa dipakai. Dengan 106 dari 637 hari, g = 5 membuang sekitar 86% hari latih
+    dan g = 10 sekitar 98%. Diganti dengan validasi berupa blok hari berurutan, sehingga jumlah hari latih tetap.
+  design: >-
+    Fold 1, label raw, hyperparameter raw, sampel dan scaler sama dengan D41. Hari validasi = blok sepanjang L hari berurutan di antara
+    637 hari latih + validasi fold 1, diletakkan acak tanpa tumpang-tindih (seragam), total tepat 106 hari. Satu blok terakhir boleh lebih
+    pendek. blocks53_purge10 juga membuang dari latih semua hari yang berjarak 10 hari bursa atau kurang dari hari validasi mana pun.
+  conditions: [blocks5, blocks10, blocks21, blocks53, blocks53_purge10]
+  reused: chronological_purged (L tak hingga) dan random_days (L = 1) dari D41
+  seeds: [0, 1, 2, 3, 4]
+  models: fast_models. ST-GAT tidak diikutkan karena satu run di split acak bisa 30 menit; D41 sudah memuatnya.
+  exposure: >-
+    Rata-rata, atas sampel validasi, dari max(0, 1 - d/10), dengan d = jarak hari bursa ke sampel latih terdekat dari saham yang sama.
+  hypothesis: >-
+    Kenaikan IC terhadap split kronologis menyusut saat L membesar dan mengikuti exposure; pada blocks53_purge10 sisanya kecil.
+  outcomes:
+    supported: Kebocoran split acak berasal dari label yang beririsan dengan label latih di dekatnya.
+    gain_left_after_purge: >-
+      Bila kenaikan masih ada pada blocks53_purge10 (exposure 0), sisanya berasal dari melatih dengan data setelah periode validasi
+      (rezim masa depan). Ini dilaporkan sebagai mekanisme kedua.
+
+D44_inner1_replication:
+  plan: P1b
+  design: Window inner1, label dan hyperparameter raw. random_days seperti D41 dan blocks53_purge10 seperti D43.
+  reused: run inner1 yang sudah ada (label raw, hyperparameter raw, fitur extended) sebagai split kronologis
+  seeds: [0, 1, 2]
+  models: fast_models
+  hypothesis: Pola fold 1 berulang. Kenaikan di random_days besar dan sebagian besar hilang di blocks53_purge10.
+
+D45_label_copy:
+  plan: P0
+  question: Bisakah tebakan tanpa model menghasilkan kenaikan yang sama?
+  design: >-
+    Skor sampel validasi = label raw sampel latih terdekat dari saham yang sama (jarak sama: ambil yang lebih awal; tanpa sampel latih:
+    skor 0). IC dengan daily_ic yang sama. Semua split di D41, D43 dan D44, dengan seed yang sama.
+    Ditambah persistensi label: rata-rata Spearman harian antara y(t) dan y(t+k) saham yang sama, k = 1 sampai 30, untuk hari
+    fold 1 yang labelnya selesai sebelum baris 799.
+  hypothesis: IC salin label >= 0,5 di random_days dan random_rows, sekitar 0 di split kronologis; persistensi mendekati 0 untuk k >= 10.
+
+D46_denoised_target_inflation:
+  plan: R1a
+  question: Apakah kenaikan skor di studi label-denoised bisa datang dari target denoised yang dipakai saat menilai?
+  predictions:
+    set_A: fitur extended; label latih raw (hp raw) dan lag_corrected (hp lag_corrected)
+    set_B: fitur basic; label latih raw, denoised, lag_corrected, semuanya hp denoised
+  targets: >-
+    raw, denoised, lag_corrected pada hari validasi yang sama: fold1 dari labels_*_fold2.npz, inner1 dari labels_*_fold1.npz.
+    Hanya sampel yang punya ketiga label.
+  metrics: [ic, top10_precision, macro_f1]
+  hypotheses:
+    H46a: >-
+      Model berlabel latih denoised (set B) mendapat IC lebih tinggi terhadap target denoised daripada terhadap target raw
+      (mayoritas dari 14 pasangan model x window; uji tanda satu sisi, alpha 0,05).
+    H46b: >-
+      Keunggulan label latih denoised atas raw (set B) lebih besar bila dinilai terhadap target denoised daripada terhadap target raw (uji tanda).
+    H46c: Inflasi pada H46a lebih kecil untuk lag_corrected daripada denoised (set B; uji tanda).
+  outcomes:
+    supported: Kenaikan yang dilaporkan studi lain bisa berasal dari target, bukan dari model.
+    not_supported: Target denoised tidak lebih mudah ditebak; RQ1 berdiri tanpa penjelasan ini.
+
+D47_flipped_labels:
+  plan: R1b
+  design: >-
+    Label latih fold 1 (labels_denoised_fold1, labels_lag_corrected_fold1) dibanding raw pada hari latih fold 1 yang punya ketiga label.
+    Per kelas raw: bagian yang berubah dan ke kelas mana, rata-rata return 10 hari price(t+10)/price(t) - 1, jenis barrier raw, dan tersil sigma.
+  hypothesis: Label raw +1 yang diubah denoiser punya rata-rata return 10 hari > 0, jadi denoiser ikut membuang entry yang benar.
+
+D48_lag_artifact:
+  plan: R1c
+  source: results/denoiser_variants.csv
+  note: >-
+    AUC fitur gap terhadap entry: denoised 0,620, raw 0,497, lag_corrected 0,496. Hanya dilaporkan.
+
+D49_equivalence:
+  plan: S1
+  design: >-
+    Dari results/test/significance.csv yang sudah ada, tanpa evaluasi baru. Untuk denoised_vs_raw_labels dan ablation tanpa graph:
+    batas CI 95% sebagai efek terbesar yang masih cocok dengan data, dan MDE (power 80%) = 2,8 x SE, SE = lebar CI / 3,92.
+
+D50_brier_power:
+  plan: S2
+  design: >-
+    Laten normal berurut dengan pangsa kelas validasi fold 1. Peluang Bayes-optimal P(y | skor) dari normal bivariat.
+    Perbaikan Brier relatif terhadap class prior pada IC 0,02 sampai 0,10. Daya uji DM: SE selisih Brier harian
+    stgat vs stgat_no_graph di validasi fold 1 (Newey-West lag 9), diskalakan ke jumlah hari test.
+  hypothesis: Perbaikan Brier terbaik pada IC 0,05 di bawah 1% dan di bawah efek yang bisa dideteksi uji DM.
+
+D51_analytic_bound:
+  plan: P2
+  design: >-
+    Presisi top-10% = P(laten di atas ambang +1, skor di atas kuantil 0,9) / 0,1 dari normal bivariat, dengan base rate validasi fold 1.
+    IC pada rho yang sama dari simulasi 1e6 sampel. Dibandingkan dengan results/precision_ceiling.csv (D42).
+  hypothesis: Selisih dengan D42 di bawah 2 poin; IC untuk presisi 80% antara 0,5 dan 0,6.
+
+D52_return_rank_ic:
+  plan: C1
+  design: >-
+    Return maju r_h = price(t+1+h) / price(t+1) - 1, h = 1, 5, 10 (utama 10), baris dengan return lengkap. RankIC harian dari score.
+    Selisih desil: rata-rata r_10 top-10% dikurangi bottom-10%, t-stat Newey-West lag 9.
+    7 model dan random_guess, dua label latih. Pengembangan (ensemble seed, fold1 dan inner1) dan test (deskriptif, post-hoc).
+
+D53_neighbour_information:
+  plan: R2a+
+  design: >-
+    Hari latih + validasi fold 1. IC harian label raw terhadap rata-rata return 5 hari terakhir dari 10 tetangga graph (graph.npz)
+    dan dari 10 saham acak (kontrol, seed 0-4), sebelum dan sesudah dikurangi pengaruh return 5 hari saham itu sendiri
+    (regresi silang harian). Data sektor tidak tersedia, jadi tidak ada pembanding sektor.
+  hypothesis: IC tetangga graph dekat dengan IC tetangga acak.
+
+D54_regimes:
+  plan: R5
+  regime_variables: >-
+    Dari 20 hari terakhir sampai t: dispersi = std silang return log 20 hari; gerak_bersama = var(return rata-rata pasar) /
+    rata-rata var(return saham); volatilitas pasar = std return rata-rata pasar.
+  tests_on_test_predictions:
+    H54a: >-
+      Rata-rata IC harian 7 model (label lag_corrected) lebih tinggi pada hari test dengan dispersi di atas median daripada di bawahnya (satu sisi).
+    H54b: >-
+      Selisih presisi top-10% stgat dikurangi stgat_no_graph (lag_corrected) berbeda antara hari gerak_bersama di atas dan di bawah median (dua sisi).
+  inference: Median dari hari test. Bootstrap blok 10 hari untuk selisih antar-kelompok, Holm untuk 2 uji, label post-hoc.
+  descriptive: Variabel rezim dan IC per fold, untuk menjelaskan fold 4; pola yang sama di validasi pengembangan.
+
+D55_factor_rules:
+  plan: F1
+  rules:
+    reversal: minus return 5 hari terakhir
+    momentum: return dari t-60 sampai t-5
+    low_volatility: minus sigma
+  design: >-
+    IC dan presisi top-10% di validasi pengembangan (fold1, inner1) dan test (deskriptif, post-hoc).
+    Korelasi Spearman harian rata-rata antara score model dan skor faktor.
+  hypothesis: Dua sisi, tanpa arah yang ditetapkan.
+
+D56_leak_checklist:
+  plan: V3
+  design: Jenis kebocoran (fitur centered, eksekusi hari yang sama, normalisasi global, graph dari masa depan, split acak, target denoised) dipetakan ke tes di tests/ dan keputusan di DECISIONS.md.
+
+D57_rank_ensemble:
+  plan: EN
+  rule: >-
+    Per label latih (raw, lag_corrected): score dari ensemble seed tiap model, diubah ke ranking harian dinormalkan ke [0, 1],
+    lalu dirata-ratakan dengan bobot sama untuk 7 model. Tidak ada bobot yang di-fit.
+  development: >-
+    IC dan presisi top-10% di fold1 dan inner1, korelasi score harian antar-model, dan model tunggal dengan IC pengembangan rata-rata tertinggi
+    (dev_best) per label.
+  test_gate: Test untuk sebuah label hanya dibuka bila IC ensemble rata-rata dua window pengembangan lebih tinggi daripada IC dev_best.
+  test_comparisons: >-
+    Ensemble vs dev_best dan ensemble vs stgat: selisih IC dan presisi top-10% dengan CI bootstrap, p bootstrap dua sisi, Holm atas
+    4 uji per label. Ditambah jumlah fold (dari 6) yang IC ensemble-nya lebih tinggi.
+
+D58_threshold_drift:
+  plan: R3
+  design: Per fold dan model (lag_corrected), validasi vs test - base rate +1, rata-rata p(+1), coverage pada tau. Deskriptif.
+
+D59_seed_count:
+  plan: R4
+  design: IC ensemble k seed (k = 1 sampai 5, semua kombinasi) untuk 7 model, dua label. Pengembangan (fold1, inner1) dan test (deskriptif).
