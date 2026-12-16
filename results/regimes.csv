@@ -1,0 +1,13 @@
+period,part,variable,ic_high,ic_low,value_mean,mean_ic,fold,dispersion,comovement,market_vol
+development,fold1,dispersion,0.017752,0.080806,0.093226,0.049279,,,,
+development,fold1,comovement,0.103015,-0.004457,0.104685,0.049279,,,,
+development,fold1,market_vol,0.079488,0.019070,0.007396,0.049279,,,,
+development,inner1,dispersion,0.029860,0.063699,0.093837,0.046779,,,,
+development,inner1,comovement,0.048446,0.045112,0.106803,0.046779,,,,
+development,inner1,market_vol,0.027443,0.066116,0.007557,0.046779,,,,
+test,,,,,,0.057727,fold1,0.102849,0.105548,0.008036
+test,,,,,,0.034443,fold2,0.087213,0.151333,0.009114
+test,,,,,,0.030006,fold3,0.092684,0.223163,0.014286
+test,,,,,,-0.005183,fold4,0.128342,0.102351,0.009005
+test,,,,,,0.054153,fold5,0.143845,0.192254,0.015617
+test,,,,,,0.028105,fold6,0.114687,0.330865,0.020605

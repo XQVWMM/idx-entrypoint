@@ -1,0 +1,3 @@
+hypothesis,statistic,value,ci_low,ci_high,p,p_holm
+H54a,mean IC 7 model: dispersi tinggi - rendah,0.001354,-0.028765,0.030830,0.454400,0.454400
+H54b,(presisi stgat - tanpa graph): gerak_bersama tinggi - rendah,0.049299,0.014568,0.085097,0.005200,0.010400
