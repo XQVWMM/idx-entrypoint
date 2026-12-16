@@ -174,3 +174,33 @@ D58_threshold_drift:
 D59_seed_count:
   plan: R4
   design: IC ensemble k seed (k = 1 sampai 5, semua kombinasi) untuk 7 model, dua label. Pengembangan (fold1, inner1) dan test (deskriptif).
+
+D60_idx_literature_audit:
+  plan: P3
+  question: >-
+    Apakah angka akurasi tinggi di studi prediksi saham BEI berkumpul di studi dengan protokol yang bocor (split acak, dekomposisi atau
+    denoising seluruh seri sebelum split, atau penilaian terhadap target yang di-denoise)?
+  inclusion: >-
+    Artikel jurnal atau prosiding (terindeks Scopus, SINTA atau Garuda) dan tesis di repositori universitas Indonesia, terbit 2018-2026, yang
+    melatih model ML/DL untuk memprediksi arah, kelas atau harga saham BEI atau indeks BEI (IHSG, LQ45, IDX30, IDX80 dan sejenisnya) pada
+    horizon harian atau lebih panjang, dan melaporkan minimal satu metrik klasifikasi (akurasi, presisi, F1, AUC) atau akurasi arah.
+  exclusion: >-
+    Hanya regresi harga tanpa metrik arah; pasar selain BEI; kripto atau valas; teks lengkap tidak bisa dibaca; sentimen tanpa prediksi harga.
+  search: >-
+    Kueri tetap dalam bahasa Indonesia dan Inggris (prediksi arah atau pergerakan saham, klasifikasi, IHSG, LQ45, BEI, Indonesia Stock Exchange,
+    LSTM, machine learning, deep learning), ditambah studi BEI yang sudah tercatat di tinjauan literatur 2026-12-14. Studi diperiksa sesuai
+    urutan hasil pencarian sampai 25 studi lolos, tanpa memilih berdasarkan angka yang dilaporkan. Studi yang diperiksa tapi tidak lolos
+    dicatat beserta alasannya.
+  coding:
+    split: acak atau k-fold teracak | kronologis satu potongan | walk-forward atau rolling | dengan purge atau embargo | tidak disebutkan
+    denoising: tidak ada | seluruh seri sebelum split | kausal | tidak disebutkan
+    target: label dari harga asli | label dari harga yang sudah di-denoise
+    lainnya: horizon label, metrik dan angka utama model terbaik seperti di abstrak, pembanding acak atau mayoritas, biaya transaksi
+  evidence: Setiap angka dicek dari teks lengkap dan bagian sumbernya dicatat; yang tidak jelas ditulis "tidak disebutkan".
+  hypothesis: >-
+    H60: median akurasi utama di studi dengan split acak atau denoising seluruh seri lebih tinggi daripada di studi dengan split kronologis
+    tanpa keduanya. Mann-Whitney satu sisi atas studi yang melaporkan akurasi; dengan n kecil hasilnya dibaca deskriptif.
+  outcomes:
+    supported: Temuan D45 dan D46 menjelaskan sebagian angka tinggi di literatur BEI.
+    not_supported: Temuan kita tetap peringatan metodologi, tanpa klaim tentang literatur BEI.
+  output: results/idx_literature_audit.csv (satu baris per studi yang diperiksa) dan results/idx_literature_summary.csv (dari kode)
